@@ -155,7 +155,7 @@ def test_cost_correction_appends_reversal_replacement_and_evidence():
     assert again["status"] == "already_applied"
 
 
-def test_correction_rejects_unattributed_cost_and_unchanged_amount():
+def test_correction_supports_shared_cost_and_rejects_unchanged_amount():
     repo = seed()
     repo.put_many_atomic("tenant-a", [cost(repo, "shared-1", "100", scope="shared", customer_id=None)])
     result = CostCorrectionService(repo).correct(
@@ -202,3 +202,31 @@ def test_profitability_calculation_is_persisted_as_immutable_evidence():
     )
     assert again.input_fingerprint == result.input_fingerprint
     assert len(repo.list("tenant-a", "evidence")) == 1
+
+
+def test_contract_revenue_is_prorated_for_partial_service_month():
+    repo = seed()
+    contract = repo.get("tenant-a", "contract", "contract-1")
+    contract["service_start"] = "2026-11-16"
+    repo.put_many_atomic("tenant-a", [
+        record("contract", "contract-2", **{k: v for k, v in contract.items() if k not in {"schema_version", "tenant_id", "id", "created_at", "updated_at", "source"}})
+    ])
+    result = ProfitabilityService(repo).calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert result.revenue == D("12000") * D(15) / D(30)
+
+
+def test_non_monthly_variable_contract_revenue_is_incomplete():
+    repo = seed()
+    contract = repo.get("tenant-a", "contract", "contract-1")
+    contract["revenue_period"] = "variable"
+    # Use a new source identity so the repository's source-idempotency rules remain intact.
+    repo.put_many_atomic("tenant-a", [
+        record("contract", "contract-variable", **{k: v for k, v in contract.items() if k not in {"schema_version", "tenant_id", "id", "created_at", "updated_at", "source"}})
+    ])
+    result = ProfitabilityService(repo).calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert result.completeness.value == "INCOMPLETE"
+    assert "revenue" in result.missing
