@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+from decimal import Decimal, InvalidOperation
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,15 +35,33 @@ class ActionCentre:
             raise ActionError("tenant, customer, period, title, description and actor are required")
         if confidence not in {"low", "medium", "high"}:
             raise ActionError("confidence must be low, medium or high")
-        if not isinstance(evidence_ids, list) or not evidence_ids or len(set(evidence_ids)) != len(evidence_ids):
+        if not isinstance(evidence_ids, list) or not evidence_ids or any(not isinstance(v,str) or not v for v in evidence_ids) or len(set(evidence_ids)) != len(evidence_ids):
             raise ActionError("one or more unique evidence IDs are required")
+        if not isinstance(limitations,list) or any(not isinstance(v,str) or not v.strip() for v in limitations):
+            raise ActionError("limitations must be a list of non-empty strings")
+        if not isinstance(owner,str) or not owner.strip():
+            raise ActionError("an accountable owner is required")
+        if not isinstance(estimated_impact,dict) or not estimated_impact or estimated_impact.get("currency") not in {"INR","USD","EUR","GBP"}:
+            raise ActionError("estimated impact must include a supported currency and decimal impact values")
+        for key,value in estimated_impact.items():
+            if key == "currency":
+                continue
+            if not isinstance(value,str):
+                raise ActionError("estimated impact values must be decimal strings")
+            try:
+                amount = Decimal(value)
+            except InvalidOperation as exc:
+                raise ActionError("estimated impact values must be valid decimal strings") from exc
+            if not amount.is_finite():
+                raise ActionError("estimated impact values must be finite")
         for evidence_id in evidence_ids:
             record = self.repository.get(tenant_id, "evidence", evidence_id)
             finding = self.repository.get(tenant_id, "finding", evidence_id)
             if record is None and finding is None:
                 raise ActionError("every evidence ID must resolve within the active tenant")
         now = self._now()
-        raw = json.dumps([tenant_id, customer_id, period, title, evidence_ids, actor_sub, now], separators=(",", ":"))
+        raw = json.dumps([tenant_id, customer_id, period, title, description, sorted(evidence_ids),
+            estimated_impact, confidence, sorted(limitations), owner], sort_keys=True, separators=(",", ":"))
         action_id = hashlib.sha256(raw.encode()).hexdigest()[:32]
         record = {"schema_version":"1.0","id":action_id,"tenant_id":tenant_id,"customer_id":customer_id,
             "period":period,"title":title,"description":description,"evidence_ids":evidence_ids,
@@ -66,11 +86,13 @@ class ActionCentre:
         if decisions:
             raise ActionError("recommendation already has an immutable decision")
         now = self._now()
-        decision_id = hashlib.sha256(f"{tenant_id}:{action_id}:{decision}:{actor_sub}:{now}".encode()).hexdigest()[:32]
+        # A stable source key makes concurrent conflicting decisions race-safe: only one
+        # decision record can be committed for this recommendation.
+        decision_id = hashlib.sha256(f"{tenant_id}:{action_id}:decision".encode()).hexdigest()[:32]
         decision_record = {"_entity_type":"recommendation_decision","schema_version":"1.0",
             "id":decision_id,"tenant_id":tenant_id,"action_id":action_id,"decision":decision,
             "decision_reason":reason,"decided_by":actor_sub,"created_at":now,
-            "source":{"system":"margin_guard_action_centre","record_id":decision_id}}
+            "source":{"system":"margin_guard_action_centre_decision","record_id":action_id}}
         audit = self._audit_record(tenant_id, action_id, actor_sub, decision, {"reason":reason}, now)
         try:
             self.repository.put_many_atomic(tenant_id,[decision_record,audit])
