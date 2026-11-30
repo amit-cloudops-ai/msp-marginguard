@@ -57,7 +57,7 @@ The Lambda execution role receives DynamoDB PutItem for connection records, exis
 - completeness, missing components, allocation methods and source IDs,
 - calculation version and immutable input fingerprint.
 
-One-time and variable revenue are not inferred from recurring contract fields; those periods remain incomplete until explicit revenue ledger records exist. Unallocated/shared costs remain excluded and mark the relevant component incomplete until allocated. Cross-currency costs also mark the relevant component incomplete; they are never combined.
+One-time and variable revenue are read from the canonical revenue ledger and are never inferred from recurring contract fields. Unallocated/shared costs remain excluded and mark the relevant component incomplete until allocated. Cross-currency costs also mark the relevant component incomplete; they are never combined.
 
 A trusted operator/admin submits four explicit completeness flags to `POST /v1/customers/{customerId}/profitability/{period}`. The service persists the calculation and manifest as append-only evidence. `trend()` calculates up to 24 unique periods chronologically.
 
