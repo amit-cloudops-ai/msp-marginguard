@@ -1,7 +1,7 @@
 import json
+from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
-from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
