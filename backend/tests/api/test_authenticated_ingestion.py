@@ -5,8 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from marginguard.api.errors import AuthorizationError, RateLimitExceeded
-from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter, InMemoryMembershipResolver
+from marginguard.api.errors import AuthorizationError, RateLimitExceeded, RequestError
+from marginguard.api.security import (
+    DynamoDbMembershipResolver,
+    DynamoDbRateLimiter,
+    InMemoryMembershipResolver,
+)
 
 
 class MembershipTable:
@@ -203,7 +207,7 @@ def test_handler_rejects_profile_entity_mismatch(monkeypatch):
 def test_handler_rejects_invalid_base64(monkeypatch):
     from marginguard.api import handler
 
-    with pytest.raises(Exception):
+    with pytest.raises(RequestError):
         handler._body_bytes({"body": "%%%", "isBase64Encoded": True})
 
 
