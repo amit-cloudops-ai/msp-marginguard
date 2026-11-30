@@ -253,7 +253,7 @@ def handle_cost_route(
                 "account_id": account_id, "status": "failed",
                 "error": "requested period requires more than one Cost Explorer page; split into smaller date ranges",
             })
-        except CostExplorerSyncConflict:
+        except CostExplorerSyncConflict as exc:
             store.update_status(tenant_id, account_id, {
                 "last_sync_status": "CORRECTION_REQUIRED",
                 "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
