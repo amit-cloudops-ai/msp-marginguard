@@ -8,6 +8,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+
+import boto3
+from botocore.config import Config
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -21,6 +24,21 @@ MAX_RANGE_DAYS = 400
 MAX_PAGES = 100
 MAX_RECORDS = 10_000
 WRITE_BATCH_SIZE = 33
+COST_EXPLORER_API_REGION = "us-east-1"
+
+
+def build_cost_explorer_client(session: Any | None = None) -> Any:
+    """Build a read-only Cost Explorer SDK client; no request is made here."""
+    sdk_session = session or boto3.session.Session()
+    return sdk_session.client(
+        "ce",
+        region_name=COST_EXPLORER_API_REGION,
+        config=Config(
+            retries={"mode": "standard", "max_attempts": 4},
+            connect_timeout=3,
+            read_timeout=20,
+        ),
+    )
 _ACCOUNT_RE = re.compile(r"^[0-9]{12}$")
 
 
