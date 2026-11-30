@@ -22,7 +22,7 @@ def validate_connection(account_id: str, role_arn: str, external_id: str) -> Non
         raise AccountConnectionError("role ARN must be a string")
     match = _ROLE.fullmatch(role_arn)
     if not match or match.group(1) != account_id or not role_arn.endswith(":role/MarginGuardCostExplorerReadOnly"):
-        raise AccountConnectionError("role ARN must belong to the linked account and use MarginGuardCostExplorerReadOnly")
+        raise AccountConnectionError("role ARN must belong to the linked account and use the dedicated read-only MarginGuardCostExplorerReadOnly role")
     if not isinstance(external_id, str) or not _EXTERNAL_ID.fullmatch(external_id):
         raise AccountConnectionError("external ID must be 20–1224 permitted characters")
 
