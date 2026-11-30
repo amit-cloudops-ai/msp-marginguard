@@ -1,4 +1,5 @@
 from decimal import Decimal as D
+
 import pytest
 
 from marginguard.intelligence.simulator import MarginRecoverySimulator, RecoveryScenario
@@ -7,8 +8,8 @@ from marginguard.intelligence.simulator import MarginRecoverySimulator, Recovery
 def test_simulator_calculates_recovery_deterministically():
     result=MarginRecoverySimulator().simulate(currency="INR",revenue="100000",cloud_cost="30000",
         labour_cost="20000",other_direct_cost="5000",
-        scenario=RecoveryScenario(cloud_cost_reduction_pct=D("20"),labour_hours_reduction_pct=D("10"),
-            contract_repricing=D("5000"),service_tier_revenue_delta=D("2000")))
+        scenario=RecoveryScenario(cloud_cost_reduction_pct=D(20),labour_hours_reduction_pct=D(10),
+            contract_repricing=D(5000),service_tier_revenue_delta=D(2000)))
     assert result.baseline_gross_profit=="45000"
     assert result.scenario_revenue=="107000"
     assert result.scenario_direct_costs=="42000.0"
@@ -30,4 +31,4 @@ def test_simulator_rejects_percentages_outside_bounds(pct):
 def test_simulator_rejects_negative_resulting_cost_or_revenue():
     with pytest.raises(ValueError):
         MarginRecoverySimulator().simulate(currency="INR",revenue="100",cloud_cost="10",
-            labour_cost="10",other_direct_cost="0",scenario=RecoveryScenario(contract_repricing=D("-200")))
+            labour_cost="10",other_direct_cost="0",scenario=RecoveryScenario(contract_repricing=D(-200)))
