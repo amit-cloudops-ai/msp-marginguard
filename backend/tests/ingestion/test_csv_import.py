@@ -159,7 +159,6 @@ def test_contract_reference_must_exist_in_same_tenant():
     repository = InMemoryRepository()
     validator = RepositoryReferenceValidator(repository)
     ingestor, _ = make_ingestor(repository, validator)
-    contract = EXAMPLES["contract"]
     headers = (
         "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
         "recurring_revenue,revenue_period,services,cost_allocation_policy\n"
