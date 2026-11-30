@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import CsvFormatError, IdempotencyConflict, IngestionError, ReferentialIntegrityError, RepositoryError
-from .repository import Repository
+from .repository import Repository, RepositoryReferenceValidator
 
 ENTITY_TYPES = frozenset({
     "customer", "contract", "cost", "labour", "ticket",
@@ -71,9 +71,8 @@ class CsvIngestor:
     ) -> None:
         Draft202012Validator.check_schema(schema)
         self._schema = schema
-        self._validator = Draft202012Validator(schema, format_checker=FormatChecker())
         self._repository = repository
-        self._reference_validator = reference_validator
+        self._reference_validator = reference_validator or RepositoryReferenceValidator(repository)
         self._clock = clock or (lambda: datetime.now(UTC))
 
     def import_csv(self, payload: bytes, spec: CsvImportSpec) -> CsvImportResult:
@@ -275,7 +274,6 @@ class CsvIngestor:
         if record.get("service_end") and record["service_end"] < record["service_start"]:
             raise ValueError("service_end cannot precede service_start")
         if "work_date" in record and "period" in record:
-            zone_name = record.get("timezone") or "UTC"
             # The work date is a local calendar date; ensure the month is consistent.
             if record["work_date"][:7] != record["period"]:
                 raise ValueError("work_date month must match the declared reporting period")
