@@ -92,17 +92,20 @@ class CostCorrectionService:
             "occurred_at": current_cost["occurred_at"], "cost_category": current_cost["cost_category"],
             "currency": current_cost["currency"], "allocation_scope": current_cost["allocation_scope"],
             "allocation_method": current_cost["allocation_method"], "allocation_version": f"correction:{correction_id}",
-            "cost_basis": current_cost.get("cost_basis", "UnblendedCost"),
             "description": f"Audited correction {correction_id}: {reason}",
         }
         def cost_record(record_id: str, amount_value: Decimal, source_record_id: str, label: str) -> dict[str, Any]:
-            return {
+            record = {
                 **common, "id": record_id, "amount": format(amount_value, "f"),
                 "source": {"system": "margin_guard_cost_correction", "record_id": source_record_id, "retrieved_at": now},
                 "external_refs": [{"system": "margin_guard_original_cost", "id": original_cost_id}],
                 "description": f"{label} for {original_cost_id}; correction {correction_id}: {reason}",
                 "_entity_type": "cost",
             }
+            for field in ("cost_basis", "aws_account_id", "aws_service", "aws_region", "usage_type"):
+                if field in current_cost:
+                    record[field] = current_cost[field]
+            return record
         reversal = cost_record(reversal_id, -old_amount, f"{original_cost_id}:{correction_id}:reversal", "Reversal")
         replacement = cost_record(replacement_id, amount, f"{original_cost_id}:{correction_id}:replacement", "Replacement")
         evidence = {
@@ -152,8 +155,12 @@ class SharedCostAllocationService:
             parsed = {key: D(value) for key, value in weights.items()}
         except (InvalidOperation, TypeError) as exc:
             raise ValueError("allocation values must be decimal strings") from exc
-        if any(not value.is_finite() or value < 0 for value in parsed.values()):
-            raise ValueError("allocation inputs must be finite and non-negative")
+        if any(not value.is_finite() for value in parsed.values()):
+            raise ValueError("allocation inputs must be finite")
+        if amount >= 0 and any(value < 0 for value in parsed.values()):
+            raise ValueError("positive cost allocations cannot contain negative shares")
+        if amount < 0 and any(value > 0 for value in parsed.values()):
+            raise ValueError("negative credit allocations cannot contain positive shares")
         if allocation_method == "manual" and sum(parsed.values(), D(0)) != amount:
             raise ValueError("manual allocations must sum exactly to the shared cost amount")
         if allocation_method != "manual" and sum(parsed.values(), D(0)) <= 0:
@@ -165,8 +172,9 @@ class SharedCostAllocationService:
         existing_evidence = self._repository.get(tenant_id, "evidence", evidence_id)
         if existing_evidence is not None:
             fields = existing_evidence.get("extracted_fields", {})
-            if fields.get("allocation_method") != allocation_method:
-                raise ValueError("allocation version already exists with a different method")
+            expected_weights = json.dumps({key: format(value, "f") for key, value in sorted(parsed.items())}, sort_keys=True)
+            if fields.get("allocation_method") != allocation_method or fields.get("weights_json") != expected_weights:
+                raise ValueError("allocation version already exists with different method or weights")
             return {
                 "shared_cost_id": shared_cost_id, "allocation_version": allocation_version,
                 "records": len(fields.get("customer_ids", "").split(",")),
@@ -202,11 +210,13 @@ class SharedCostAllocationService:
                 "amount": format(share, "f"), "currency": source["currency"],
                 "allocation_scope": "customer", "allocation_method": allocation_method,
                 "allocation_version": allocation_version,
-                "cost_basis": source.get("cost_basis", "UnblendedCost"),
                 "description": f"Allocated from shared cost {shared_cost_id} using approved weights; version {allocation_version}; actor {actor_sub}",
                 "external_refs": [{"system": "margin_guard_shared_cost", "id": shared_cost_id}],
                 "_entity_type": "cost",
             })
+            for field in ("cost_basis", "aws_account_id", "aws_service", "aws_region", "usage_type"):
+                if field in source:
+                    records[-1][field] = source[field]
         if len(records) > 32:
             raise ValueError("allocation exceeds atomic transaction limit of 32 customers plus audit evidence")
         evidence = {
