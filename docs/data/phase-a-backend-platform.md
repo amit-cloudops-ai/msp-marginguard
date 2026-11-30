@@ -49,7 +49,7 @@ The Lambda execution role receives DynamoDB PutItem for connection records, exis
 
 `ProfitabilityService` returns customer-period:
 - contract value (normalized monthly recurring contract value),
-- recognized revenue (monthly/quarterly/annual recurring revenue, prorated by inclusive service dates),
+- recognized revenue (monthly/quarterly/annual recurring revenue, prorated by inclusive service dates, plus one-time/usage/T&M/hybrid-variable revenue ledger lines),
 - direct and allocated AWS cost,
 - cloud cost, approved labour cost and other direct delivery cost,
 - total direct costs / cost-to-serve,
