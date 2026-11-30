@@ -79,10 +79,17 @@ def _body_bytes(event: dict[str, Any]) -> bytes:
 
 
 def _load_profiles() -> dict[str, dict[str, Any]]:
+    # An environment override is useful for controlled tests; production uses a
+    # reviewed, packaged file to avoid Lambda's 4 KB aggregate environment limit.
+    override = os.getenv("IMPORT_PROFILES_JSON")
     try:
-        profiles = json.loads(os.environ["IMPORT_PROFILES_JSON"])
-    except (KeyError, json.JSONDecodeError) as exc:
-        raise RuntimeError("IMPORT_PROFILES_JSON is missing or invalid") from exc
+        if override is not None:
+            profiles = json.loads(override)
+        else:
+            profile_path = Path(__file__).resolve().parents[1] / "data" / "import-profiles.json"
+            profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError("server import profile configuration is missing or invalid") from exc
     if not isinstance(profiles, dict):
         raise TypeError("IMPORT_PROFILES_JSON must be an object")
     for key, profile in profiles.items():
