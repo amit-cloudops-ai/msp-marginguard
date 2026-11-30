@@ -11,6 +11,7 @@ from marginguard.integrations.cost_explorer import (
     COST_METRIC,
     CostExplorerAdapter,
     CostExplorerLimitExceeded,
+    CostExplorerPersistenceUnavailable,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
     CostExplorerUnavailable,
@@ -257,7 +258,7 @@ def test_retry_after_partial_batch_is_idempotent():
     client = FakeCostExplorer([{"ResultsByTime": [first_day]}])
     repository = FailOnceRepository()
     service, _, _, _ = make_service(client=client, repository=repository)
-    with pytest.raises(CostExplorerSyncConflict):
+    with pytest.raises(CostExplorerPersistenceUnavailable):
         service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-12-06",
                      linked_account_ids=(ACCOUNT,))
     assert len(repository._records) == 33
