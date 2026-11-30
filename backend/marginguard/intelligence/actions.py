@@ -43,6 +43,9 @@ class ActionCentre:
             raise ActionError("an accountable owner is required")
         if not isinstance(estimated_impact,dict) or not estimated_impact or estimated_impact.get("currency") not in {"INR","USD","EUR","GBP"}:
             raise ActionError("estimated impact must include a supported currency and decimal impact values")
+        allowed_impact = {"currency","gross_profit_delta","gross_margin_delta_pp","direct_cost_delta","revenue_delta","annualized_savings"}
+        if len(estimated_impact) > 8 or set(estimated_impact) - allowed_impact:
+            raise ActionError("estimated impact contains unsupported fields")
         for key,value in estimated_impact.items():
             if key == "currency":
                 continue
@@ -76,7 +79,7 @@ class ActionCentre:
         return record
 
     def decide(self, *, tenant_id: str, action_id: str, decision: str, actor_sub: str, reason: str) -> dict[str, Any]:
-        if decision not in {"APPROVED","REJECTED"} or not reason.strip() or not actor_sub:
+        if decision not in {"APPROVED","REJECTED"} or not isinstance(reason,str) or not reason.strip() or not actor_sub:
             raise ActionError("decision must be APPROVED or REJECTED with actor and reason")
         current = self.repository.get(tenant_id, "recommendation", action_id)
         if current is None:
