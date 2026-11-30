@@ -39,8 +39,8 @@ def test_membership_resolver_validates_explicit_tenant_selection():
 
 def test_dynamodb_membership_lookup_uses_subject_partition_and_active_memberships():
     table = MembershipTable([
-        {"tenant_id": "tenant-a", "status": "ACTIVE"},
-        {"tenant_id": "tenant-b", "status": "SUSPENDED"},
+        {"tenant_id": "tenant-a", "status": "ACTIVE", "role": "tenant_admin"},
+        {"tenant_id": "tenant-b", "status": "SUSPENDED", "role": "tenant_admin"},
     ])
     resolver = DynamoDbMembershipResolver(table)
     assert resolver.resolve("cognito-sub") == "tenant-a"
@@ -48,7 +48,7 @@ def test_dynamodb_membership_lookup_uses_subject_partition_and_active_membership
 
 
 def test_dynamodb_membership_selection_never_authorizes_unlisted_tenant():
-    table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE"}])
+    table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE", "role": "tenant_admin"}])
     with pytest.raises(AuthorizationError):
         DynamoDbMembershipResolver(table).resolve("cognito-sub", "tenant-b")
 
@@ -310,3 +310,9 @@ def test_handler_returns_retryable_503_for_storage_failure(monkeypatch):
     response = handler.lambda_handler(event("source_id,customer_code\\n1,ACME\\n", claims=valid_claims()), SimpleNamespace())
     assert response["statusCode"] == 503
     assert json.loads(response["body"])["error"]["code"] == "persistence_unavailable"
+
+
+def test_dynamodb_membership_resolver_rejects_read_only_roles_for_import():
+    table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE", "role": "viewer"}])
+    with pytest.raises(AuthorizationError, match="active membership"):
+        DynamoDbMembershipResolver(table).resolve("cognito-sub")
