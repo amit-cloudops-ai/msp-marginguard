@@ -19,14 +19,14 @@ from typing import Any
 
 import boto3
 
-from marginguard.api.cost_routes import handle_cost_route
-from marginguard.api.intelligence_routes import handle_intelligence_route
 from marginguard.api.errors import (
     ApiError,
     AuthenticationError,
     RequestError,
     UnsupportedMediaType,
 )
+from marginguard.api.cost_routes import handle_cost_route
+from marginguard.api.intelligence_routes import handle_intelligence_route
 from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter
 from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
 from marginguard.ingestion.archive import S3RawUploadArchive
