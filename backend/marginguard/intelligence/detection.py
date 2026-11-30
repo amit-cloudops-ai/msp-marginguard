@@ -119,6 +119,8 @@ class MarginDeteriorationDetector:
             date.fromisoformat(period + "-01")
         except ValueError as exc:
             raise DetectionError("period must be a valid YYYY-MM month") from exc
+        if self.repository.get(tenant_id,"customer",customer_id) is None:
+            raise DetectionError("customer does not exist in this tenant")
         months = [_month(period, -i) for i in range(1, 7)]
         costs = self.repository.list(tenant_id, "cost")
         labour = self.repository.list(tenant_id, "labour")
