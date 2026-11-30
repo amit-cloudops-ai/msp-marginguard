@@ -61,7 +61,7 @@ class InvestigationContext:
 class ReadOnlyInvestigationTools:
     """Narrow tool facade with server-controlled tenant context and a hard call budget."""
     def __init__(self, repository: Any, profitability_service: Any, context: InvestigationContext,
-                 completeness: Any, *, max_calls: int = 8, max_records: int = 40) -> None:
+                 completeness: Any, *, max_calls: int = 8, max_records: int = 15) -> None:
         self.repository = repository
         self.profitability = profitability_service
         self.context = context
@@ -97,7 +97,7 @@ class ReadOnlyInvestigationTools:
             # Prompt injection defense: strip control chars and bound all human-supplied text.
             for key in ("description","summary","category","aws_service"):
                 if isinstance(item.get(key), str):
-                    item[key] = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", item[key])[:240]
+                    item[key] = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", item[key])[:160]
             safe.append(item)
         return safe
 
@@ -153,6 +153,8 @@ class StrandsMarginInvestigator:
     def __init__(self, *, model_id: str, region_name: str, max_tokens: int = 1800) -> None:
         if not model_id or not region_name:
             raise InvestigationError("Bedrock model and region configuration are required")
+        if isinstance(max_tokens,bool) or not isinstance(max_tokens,int) or not 256 <= max_tokens <= 4096:
+            raise InvestigationError("max_tokens must be between 256 and 4096")
         self.model_id, self.region_name, self.max_tokens = model_id, region_name, max_tokens
 
     def investigate(self, tools: ReadOnlyInvestigationTools) -> dict[str, Any]:
