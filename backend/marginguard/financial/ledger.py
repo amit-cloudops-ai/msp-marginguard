@@ -144,8 +144,8 @@ class SharedCostAllocationService:
         if allocation_method not in {"manual", "equal_share", "usage_weighted", "revenue_weighted"}:
             raise ValueError("unsupported shared-cost allocation method")
         source = self._repository.get(tenant_id, "cost", shared_cost_id)
-        if source is None or source.get("allocation_scope") != "shared":
-            raise ValueError("source must be an existing shared cost in this tenant")
+        if source is None or source.get("allocation_scope") not in {"shared", "unallocated"}:
+            raise ValueError("source must be an existing shared or unallocated cost in this tenant")
         amount = D(source["amount"])
         try:
             parsed = {key: D(value) for key, value in weights.items()}
