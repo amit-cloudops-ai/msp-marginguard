@@ -172,8 +172,8 @@ def test_handler_imports_csv_with_server_profile_and_authenticated_tenant(monkey
     limiter = NoopLimiter()
     monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, resolver, limiter, None))
     payload = (
-        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\\n"
-        "crm-1,ACME,Acme Pvt Ltd,Acme,active,INR,Asia/Kolkata\\n"
+        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        "crm-1,ACME,Acme Pvt Ltd,Acme,active,INR,Asia/Kolkata\n"
     )
     response = handler.lambda_handler(event(payload, claims=valid_claims()), SimpleNamespace(aws_request_id="req-ok"))
     body = json.loads(response["body"])
@@ -210,5 +210,5 @@ def test_handler_rejects_invalid_base64(monkeypatch):
 def test_handler_accepts_base64_upload_body():
     from marginguard.api.handler import _body_bytes
 
-    payload = b"source_id\\nrow-1\\n"
+    payload = b"source_id\nrow-1\n"
     assert _body_bytes({"body": base64.b64encode(payload).decode(), "isBase64Encoded": True}) == payload
