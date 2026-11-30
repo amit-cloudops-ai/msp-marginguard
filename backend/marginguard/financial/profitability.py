@@ -83,7 +83,7 @@ class ProfitabilityService:
     def _amount(record: dict[str, Any], field: str) -> Decimal:
         value = record.get(field)
         if not isinstance(value, str):
-            raise ValueError(f"{field} must be a decimal string in canonical records")
+            raise TypeError(f"{field} must be a decimal string in canonical records")
         try:
             amount = D(value)
         except Exception as exc:
