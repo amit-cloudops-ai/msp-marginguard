@@ -5,7 +5,7 @@ import json
 import os
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from marginguard.api.errors import AuthorizationError, RequestError
@@ -99,7 +99,10 @@ def handle_intelligence_route(event: dict[str, Any], *, tenant_id: str, actor_su
             allowed = {"cloud_cost_reduction_pct","labour_hours_reduction_pct","contract_repricing","service_tier_revenue_delta","shared_cost_reallocation_delta"}
             if not isinstance(scenario_body,dict) or set(scenario_body)-allowed:
                 raise RequestError("scenario contains unsupported fields")
-            scenario = RecoveryScenario(**{key:Decimal(str(value)) for key,value in scenario_body.items()})
+            try:
+                scenario = RecoveryScenario(**{key:Decimal(str(value)) for key,value in scenario_body.items()})
+            except (InvalidOperation, ValueError, TypeError) as exc:
+                raise RequestError("scenario values must be valid decimal numbers") from exc
             result = MarginRecoverySimulator().simulate(currency=base.currency,revenue=base.revenue,cloud_cost=base.cloud_cost,labour_cost=base.labour_cost,other_direct_cost=base.other_direct_cost,scenario=scenario)
             return _response(200,{"customer_id":customer_id,"period":period,"source_fingerprint":base.input_fingerprint,"simulation":result.__dict__})
         if method == "POST" and route == "/v1/recommendations":
