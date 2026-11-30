@@ -161,15 +161,30 @@ class ProfitabilityService:
             for row in period_costs
         )
         all_costs = [row for row in period_costs if row.get("currency") == currency]
+        correction_rows = [
+            row for row in self._repository.list(tenant_id, "evidence")
+            if row.get("source_system") == "margin_guard_cost_correction"
+            and row.get("extracted_fields", {}).get("original_cost_id")
+        ]
+        superseded_cost_ids: set[str] = set()
+        for correction in correction_rows:
+            fields = correction.get("extracted_fields", {})
+            superseded_cost_ids.update(
+                value for value in (
+                    fields.get("original_cost_id"), fields.get("reversed_cost_id"),
+                    fields.get("reversal_cost_id"),
+                ) if value
+            )
         allocated_from = {
             ref["id"]
             for row in all_costs
             for ref in row.get("external_refs", [])
-            if ref.get("system") == "margin_guard_shared_cost"
+            if ref.get("system") == "margin_guard_shared_cost" and ref.get("id") not in superseded_cost_ids
         }
         unresolved_shared = any(
             row.get("allocation_scope") in {"shared", "unallocated"}
             and row["id"] not in allocated_from
+            and row["id"] not in superseded_cost_ids
             for row in all_costs
         )
         aws_direct_values: list[Decimal] = []
@@ -178,10 +193,19 @@ class ProfitabilityService:
         cloud_values: list[Decimal] = []
         allocation_methods: set[str] = set()
         for cost in all_costs:
+            if cost.get("allocation_scope") in {"shared", "unallocated"} and cost["id"] in superseded_cost_ids:
+                source_ids.add(cost["id"])
+                continue
             if cost.get("allocation_scope") in {"shared", "unallocated"} and cost["id"] not in allocated_from:
                 source_ids.add(cost["id"])
                 continue
             if cost.get("allocation_scope") != "customer" or cost.get("customer_id") != customer_id:
+                continue
+            if any(
+                ref.get("system") == "margin_guard_shared_cost" and ref.get("id") in superseded_cost_ids
+                for ref in cost.get("external_refs", [])
+            ):
+                source_ids.add(cost["id"])
                 continue
             source_ids.add(cost["id"])
             amount = self._amount(cost, "amount")
