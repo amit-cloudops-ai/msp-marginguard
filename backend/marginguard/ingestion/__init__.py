@@ -1,7 +1,7 @@
 """Canonical CSV ingestion and tenant-scoped persistence."""
 
 from .csv_import import CsvImportResult, CsvImportSpec, CsvIngestor, ImportRowError
-from .repository import DynamoDbRepository, InMemoryRepository, RepositoryError
+from .repository import DynamoDbRepository, InMemoryRepository, RepositoryError, RepositoryReferenceValidator
 
 __all__ = [
     "CsvImportResult",
@@ -11,4 +11,5 @@ __all__ = [
     "ImportRowError",
     "InMemoryRepository",
     "RepositoryError",
+    "RepositoryReferenceValidator",
 ]
