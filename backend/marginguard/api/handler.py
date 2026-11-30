@@ -20,7 +20,7 @@ from typing import Any
 import boto3
 
 from marginguard.api.errors import (
-    ApiError, AuthenticationError, AuthorizationError, RequestError, ServiceUnavailable, UnsupportedMediaType,
+    ApiError, AuthenticationError, RequestError, UnsupportedMediaType,
 )
 from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter
 from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
