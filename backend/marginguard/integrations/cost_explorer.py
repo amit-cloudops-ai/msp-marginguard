@@ -34,9 +34,9 @@ def build_cost_explorer_client(session: Any | None = None) -> Any:
         "ce",
         region_name=COST_EXPLORER_API_REGION,
         config=Config(
-            retries={"mode": "standard", "max_attempts": 4},
-            connect_timeout=3,
-            read_timeout=20,
+            retries={"mode": "standard", "max_attempts": 2},
+            connect_timeout=2,
+            read_timeout=8,
         ),
     )
 
