@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -223,6 +224,8 @@ class SharedCostAllocationService:
                 "allocation_method": allocation_method, "actor_sub": actor_sub,
                 "allocated_amount": format(allocated, "f"),
                 "customer_ids": ",".join(customer_id for customer_id, _ in ordered),
+                "weights_json": json.dumps({customer_id: format(weight, "f") for customer_id, weight in ordered}, sort_keys=True),
+                "allocation_amounts_json": json.dumps({row["customer_id"]: row["amount"] for row in records}, sort_keys=True),
             },
             "_entity_type": "evidence",
         }
