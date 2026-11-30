@@ -60,7 +60,7 @@ Replace `<MARGIN_GUARD_AWS_ACCOUNT_ID>`, `<MARGIN_GUARD_LAMBDA_EXECUTION_ROLE_NA
 2. The tenant administrator calls `PUT /v1/aws/accounts/{accountId}` with only `role_arn` and `external_id`.
 3. MarginGuard validates the role ARN/account ID and calls STS AssumeRole. It checks GetCallerIdentity to ensure the assumed role belongs to the configured account.
 4. The connection record is stored under the authenticated tenant partition in the KMS-encrypted DynamoDB table. The external ID is not returned by account-list APIs or logged.
-5. A tenant operator/admin calls `POST /v1/aws/cost-sync` for one account and an exclusive date range no longer than 180 days.
+5. A tenant operator/admin calls `POST /v1/aws/cost-sync` for one account and an exclusive date range no longer than 90 days.
 6. The Lambda assumes the customer role, calls Cost Explorer read-only, and stores normalized unallocated cost lines. Cache objects are tenant-prefixed and SSE-S3 encrypted.
 
 Temporary STS credentials exist only in memory for the request and are never persisted.
