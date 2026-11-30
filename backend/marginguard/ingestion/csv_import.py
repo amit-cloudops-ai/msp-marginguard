@@ -156,6 +156,9 @@ class CsvIngestor:
                     self._validate_references(record, spec.tenant_id, spec.entity_type)
                 record["_entity_type"] = spec.entity_type  # private repository metadata; removed before persistence
                 records.append(record)
+            except RepositoryError:
+                # Storage outages are operational failures, not bad user data.
+                raise
             except (IngestionError, ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
                 errors.append(ImportRowError(index, "row", str(exc)[:300]))
         if errors:
@@ -175,7 +178,7 @@ class CsvIngestor:
                 record["source"]["uri"] = archive_uri
         try:
             outcome = self._repository.put_many_atomic(spec.tenant_id, records)
-        except (IdempotencyConflict, RepositoryError) as exc:
+        except IdempotencyConflict as exc:
             return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "conflict", len(rows), 0, 0,
                                    (ImportRowError(0, "source_identity", str(exc)),), file_sha256, archive_uri)
         return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "accepted", len(rows),

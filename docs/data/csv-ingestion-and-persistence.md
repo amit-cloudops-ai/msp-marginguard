@@ -77,18 +77,24 @@ Canonical JSON is stored in `record_json`; keys and markers are separate DynamoD
 
 Every read requires a tenant ID from the trusted server context and includes it in the partition key. No cross-tenant scan or client-selected partition key exists in the adapter. The table must have string `PK` and `SK` attributes. The adapter does not provision tables, indexes, backups, encryption or IAM.
 
-## 6. API/service integration contract
+## 6. Authenticated HTTP API integration
 
-A future handler must:
-1. Verify Cognito JWT signature, issuer, audience/client ID, expiry and token use.
-2. Resolve the authenticated subject to an active tenant membership server-side.
-3. Enforce upload size and content-type limits before reading the body.
-4. Construct `CsvImportSpec` using trusted tenant context and an approved source-system/mapping configuration.
-5. Invoke `CsvIngestor`; do not allow arbitrary callers to supply tenant ID, source system or field mapping.
-6. Return batch ID, accepted/rejected/conflict status, row counts and sanitized row/field errors. Never return raw source rows, credentials or another tenant's information.
-7. Emit structured audit events with tenant, actor subject, source system, batch ID, file hash, status and counts; do not log CSV contents.
-8. Apply per-tenant rate/volume limits and retain raw files only for the configured retention period.
+Implemented code: `backend/marginguard/api/`; infrastructure candidate: `infra/template-api.yaml`; deployment instructions: `docs/deployment/api-ingestion-deployment.md`.
 
-## 7. Explicit non-goals and remaining integration
+The API uses an API Gateway HTTP API JWT authorizer backed by Cognito. API Gateway validates JWT signature, issuer, expiry and client audience/client ID. The Lambda additionally requires an access token (`token_use=access`) and an allowlisted `client_id`; ID tokens are rejected.
 
-This layer does not yet implement an HTTP upload endpoint, Cognito authorizer, S3 bucket/IAM policies, DynamoDB table/IaC, KMS key, retention lifecycle, signed URL flow, asynchronous large-file ingestion, external PSA connector, automatic source corrections, or production currency registry. Those must be implemented and tested in the API/security/infrastructure work before AWS deployment. No AWS account calls or resources are used by these adapters.
+The Lambda resolves the Cognito `sub` through active membership records stored in the same DynamoDB table. The membership partition is `USER#{sub}`; sort keys are `TENANT#{tenant_id}`. A user with one active membership is selected automatically. A user with multiple memberships must send `X-Tenant-ID`, which is only a selector and is checked against active membership records. Tenant IDs supplied by the browser are never authorization grants.
+
+The route is `POST /v1/imports/{entityType}`. It accepts `text/csv`, a server-configured `X-Import-Profile`, and a raw CSV body. Profiles define entity type, source system, source ID column, exact header-to-canonical field mapping and supported currencies. The caller cannot choose arbitrary mappings or source provenance. The route enforces a 1 MB body limit, identity content encoding, 33-row atomic limit and per-tenant request quota. API Gateway applies a stage-level throttle as an additional guard.
+
+Responses distinguish authentication (401), membership authorization (403), malformed request (400), unsupported media (415), invalid CSV (422), source conflicts (409), throttling (429), dependency unavailability (503) and unexpected failures (500). Dependency outages during reference lookup are propagated as operational failures rather than mislabeled as invalid user data. Structured logs include request/tenant/actor/batch identifiers and counts but never CSV content.
+
+The Lambda caches AWS clients and the packaged canonical schema across warm invocations. The packaged schema is checked against the repository source schema in CI. Import profiles are deployment configuration and must be reviewed; they are not secrets.
+
+## 7. Infrastructure and deployment boundary
+
+The SAM template defines an admin-only Cognito user pool and public app client, JWT-protected HTTP API, Lambda integration, on-demand encrypted DynamoDB table with PITR and TTL, private versioned S3 upload bucket with Block Public Access, SSE-S3, lifecycle expiration and TLS-only bucket policy, least-privilege Lambda data permissions and CloudWatch log retention. The Lambda has no Scan/DeleteItem, S3 GetObject, Cognito admin or infrastructure mutation permissions.
+
+Tenant membership provisioning remains an operator-controlled step after user invitation; no public membership-grant endpoint exists. See the deployment guide for the conditional membership put and deployment parameters.
+
+This is infrastructure-as-code, not a deployed environment. No AWS account calls, resources or deployment are performed during this work. Remaining integration includes frontend authentication/upload UI, tenant administration workflow, production-approved source profiles, infrastructure validation and deployment preflight. Asynchronous large-file imports, external PSA connectors and correction/version workflows remain future capabilities.

@@ -22,9 +22,14 @@ Principle: deterministic services own the facts; the agent investigates the fact
 - CSV and AWS Cost Explorer adapters normalize into canonical records before calculations or agent access. Provider field names do not enter domain logic.
 - Cost allocation, approval status, currency, completeness and source de-duplication are validated before margin aggregation. See `docs/data/canonical-data-model.md`.
 
-## Tenant isolation
-- The authenticated Cognito subject is verified, then mapped to an active tenant membership server-side; the browser and uploaded files cannot select a tenant.
-- All DynamoDB keys start with `TENANT#<id>`; every repository read/write is scoped by the tenant derived from verified server context.
+## Tenant isolation and authenticated API
+- API Gateway HTTP API uses a Cognito JWT authorizer; the Lambda additionally requires access-token use and an approved app-client ID.
+- Cognito subject is mapped to an active membership item in the shared DynamoDB table (`PK=USER#<sub>`, `SK=TENANT#<id>`). Multiple memberships require an explicit tenant selector that is verified against those memberships.
+- The browser and uploaded files cannot grant tenant access. All canonical records, idempotency markers, natural-key markers, rate counters and object keys use the tenant resolved from server-side membership.
+- Membership provisioning is operator-controlled; no public API grants tenant access.
+- Per-tenant fixed-window request quotas and API Gateway throttles protect the synchronous upload route.
+- The authenticated upload route is `POST /v1/imports/{entityType}`; approved import profiles are deployment configuration, not client input.
+- See `infra/template-api.yaml` and `docs/deployment/api-ingestion-deployment.md`.
 
 ## CSV ingestion and persistence
 - Each CSV upload has an explicit entity type and configured column mapping; the importer never guesses columns.

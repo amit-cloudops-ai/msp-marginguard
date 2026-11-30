@@ -19,3 +19,7 @@ class ReferentialIntegrityError(IngestionError):
 
 class RepositoryError(IngestionError):
     """Persistence failed without exposing provider-specific details."""
+
+
+class NaturalKeyConflict(IdempotencyConflict):
+    """A tenant-local business key is already claimed by another source record."""
