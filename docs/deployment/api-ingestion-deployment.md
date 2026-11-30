@@ -14,7 +14,10 @@
    - `SK = TENANT#{tenant_id}`
    - `tenant_id = {tenant_id}`
    - `status = ACTIVE`
-   - optional `role` and `created_at` attributes.
+   - `role = tenant_admin` or `operator` for CSV import privileges
+   - optional `created_at` attribute.
+
+Memberships with viewer/read-only or unknown roles cannot use the import route, even if their status is ACTIVE.
 4. If a user has exactly one active membership, it is selected automatically. If the user has multiple active memberships, they must send `X-Tenant-ID`; that value is only a selector and is accepted only if the subject already has an active membership for it. It never creates or grants access.
 5. The tenant identifier passed to the importer and all persistence calls comes only from the membership resolver.
 6. Every upload is throttled with an atomic per-tenant fixed-window DynamoDB counter. Default is 10 requests/minute. API Gateway additionally throttles the stage at 5 requests/second with burst 10.
