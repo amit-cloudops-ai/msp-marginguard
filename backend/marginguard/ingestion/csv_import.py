@@ -175,7 +175,7 @@ class CsvIngestor:
                 record["source"]["uri"] = archive_uri
         try:
             outcome = self._repository.put_many_atomic(spec.tenant_id, records)
-        except (IdempotencyConflict, RepositoryError) as exc:
+        except IdempotencyConflict as exc:
             return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "conflict", len(rows), 0, 0,
                                    (ImportRowError(0, "source_identity", str(exc)),), file_sha256, archive_uri)
         return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "accepted", len(rows),
