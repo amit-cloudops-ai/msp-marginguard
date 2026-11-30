@@ -106,7 +106,7 @@ class CostCorrectionService:
                 "description": f"{label} for {original_cost_id}; correction {correction_id}: {reason}",
                 "_entity_type": "cost",
             }
-            for field in ("cost_basis", "allocation_policy", "aws_account_id", "aws_service", "aws_region", "usage_type"):
+            for field in ("cost_basis", "allocation_policy", "source_estimated", "aws_account_id", "aws_service", "aws_region", "usage_type", "resource_arn", "credit_reason"):
                 if field in current_cost:
                     record[field] = current_cost[field]
             return record
@@ -225,7 +225,7 @@ class SharedCostAllocationService:
                 "external_refs": [{"system": "margin_guard_shared_cost", "id": shared_cost_id}],
                 "_entity_type": "cost",
             })
-            for field in ("cost_basis", "aws_account_id", "aws_service", "aws_region", "usage_type"):
+            for field in ("cost_basis", "source_estimated", "aws_account_id", "aws_service", "aws_region", "usage_type", "resource_arn", "credit_reason"):
                 if field in source:
                     records[-1][field] = source[field]
         if len(records) > 32:
