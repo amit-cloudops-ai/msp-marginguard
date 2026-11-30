@@ -319,3 +319,17 @@ def test_cross_currency_direct_cost_marks_customer_period_incomplete():
     assert result.cloud_cost is None
     assert result.other_direct_cost is None
     assert "other_direct_cost" in result.missing
+
+
+def test_negative_revenue_requires_explicit_adjustment_and_reduces_net_revenue():
+    repo = seed()
+    repo.put_many_atomic("tenant-a", [
+        record("revenue", "revenue-adjustment", customer_id="cust-1", contract_id="contract-1",
+               period="2026-11", occurred_at="2026-11-25T10:00:00Z",
+               revenue_type="adjustment", amount="-500", currency="INR",
+               description="Customer service credit"),
+    ])
+    result = ProfitabilityService(repo).calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert result.revenue == D(11500)
