@@ -430,9 +430,9 @@ def test_revenue_csv_import_requires_same_tenant_customer_and_contract():
     contract = {**EXAMPLES["contract"], "tenant_id": "tenant_a", "_entity_type": "contract"}
     repository.put_many_atomic("tenant_a", [customer, contract])
     payload = (
-        "source_id,customer_id,contract_id,period,occurred_at,revenue_type,amount,currency,description\n"
-        "invoice-line-1,customer_001,contract_001,2026-11,2026-11-20T10:00:00Z,usage,12500.00,INR,Usage revenue\n"
-    ).encode()
+        b"source_id,customer_id,contract_id,period,occurred_at,revenue_type,amount,currency,description\n"
+        b"invoice-line-1,customer_001,contract_001,2026-11,2026-11-20T10:00:00Z,usage,12500.00,INR,Usage revenue\n"
+    )
     spec = CsvImportSpec(
         entity_type="revenue",
         field_mapping={
