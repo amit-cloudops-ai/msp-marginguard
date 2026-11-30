@@ -1,6 +1,6 @@
 # ruff: noqa: I001
 from datetime import UTC, datetime
-from decimal import Decimal as D
+from decimal import Context, Decimal as D, localcontext
 
 import pytest
 
@@ -73,7 +73,9 @@ def test_customer_profitability_aggregates_contract_aws_labour_and_other_costs()
     assert result.other_direct_cost == D(100)
     assert result.direct_costs == D(800)
     assert result.gross_profit == D(11200)
-    assert result.gross_margin_pct == D(11200) / D(12000) * D(100)
+    with localcontext(Context(prec=34)):
+        expected_margin = D(11200) / D(12000) * D(100)
+    assert result.gross_margin_pct == expected_margin
     assert result.cost_to_serve == D(800)
     assert result.completeness.value == "COMPLETE"
     assert len(result.input_fingerprint) == 64
