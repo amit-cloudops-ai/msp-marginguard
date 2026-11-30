@@ -14,6 +14,7 @@ EXTERNAL = "marginguard-external-id-123456789"
 class FakeTable:
     def __init__(self):
         self.items = {}
+        self.meta = type("Meta", (), {"client": object()})()
 
     def put_item(self, Item, **kwargs):
         self.items[(Item["PK"], Item["SK"])] = Item
