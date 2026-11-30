@@ -157,10 +157,13 @@ class SharedCostAllocationService:
             raise ValueError("allocation values must be decimal strings") from exc
         if any(not value.is_finite() for value in parsed.values()):
             raise ValueError("allocation inputs must be finite")
-        if amount >= 0 and any(value < 0 for value in parsed.values()):
-            raise ValueError("positive cost allocations cannot contain negative shares")
-        if amount < 0 and any(value > 0 for value in parsed.values()):
-            raise ValueError("negative credit allocations cannot contain positive shares")
+        if allocation_method == "manual":
+            if amount >= 0 and any(value < 0 for value in parsed.values()):
+                raise ValueError("positive cost allocations cannot contain negative shares")
+            if amount < 0 and any(value > 0 for value in parsed.values()):
+                raise ValueError("negative credit allocations cannot contain positive shares")
+        elif any(value < 0 for value in parsed.values()):
+            raise ValueError("allocation weights must be non-negative")
         if allocation_method == "manual" and sum(parsed.values(), D(0)) != amount:
             raise ValueError("manual allocations must sum exactly to the shared cost amount")
         if allocation_method != "manual" and sum(parsed.values(), D(0)) <= 0:
