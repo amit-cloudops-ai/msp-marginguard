@@ -142,7 +142,7 @@ def handle_cost_route(
                 allocation_method=payload["allocation_method"],
                 weights=payload["weights"], actor_sub=actor_sub,
             )
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise RequestError(str(exc)) from exc
         return _response(201 if result["inserted"] else 200, result)
 
@@ -161,7 +161,7 @@ def handle_cost_route(
                 replacement_amount=payload["replacement_amount"], reason=payload["reason"],
                 actor_sub=actor_sub, correction_id=payload["correction_id"],
             )
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise RequestError(str(exc)) from exc
         return _response(201 if result["status"] == "applied" else 200, result)
 
