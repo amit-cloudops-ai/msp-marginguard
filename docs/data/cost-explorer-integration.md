@@ -9,7 +9,7 @@ The adapter calls only Cost Explorer `GetCostAndUsage`. It does not create resou
 - Metric: `UnblendedCost` only. Do not combine it with amortized, net, blended, billed or contracted cost. A future cost-basis migration requires a separate versioned data contract and recalculation.
 - Granularity: daily. The canonical reporting month is derived from the returned day.
 - Grouping: `LINKED_ACCOUNT` + `SERVICE` (Cost Explorer permits at most two group-by dimensions).
-- Date range: start inclusive, end exclusive. The adapter supports up to 400 days, but the synchronous API is deliberately capped at 90 days, one page and 5,000 records per invocation.
+- Date range: start inclusive, end exclusive. The adapter supports up to 400 days, but the synchronous API is deliberately capped at 90 days, one page and 300 records per invocation.
 - Currency: only configured supported currencies (default INR, USD, EUR, GBP); no FX conversion. Unsupported currencies fail closed.
 - Negative values are preserved and categorized as credits. No absolute-value conversion or silent removal.
 - AWS account-level costs remain `unallocated` with `customer_id=null`. There is no account-to-customer inference. Customer margin calculations must exclude these lines until an explicit allocation workflow exists.
