@@ -132,18 +132,22 @@ class SharedCostAllocationService:
 
     def allocate(
         self, *, tenant_id: str, shared_cost_id: str, allocation_version: str,
-        weights: dict[str, str], actor_sub: str,
+        weights: dict[str, str], actor_sub: str, allocation_method: str = "manual",
     ) -> dict[str, Any]:
         if not weights or not allocation_version or not actor_sub:
-            raise ValueError("allocation version, actor and customer weights are required")
+            raise ValueError("allocation version, actor and customer allocation inputs are required")
+        if allocation_method not in {"manual", "equal_share", "usage_weighted", "revenue_weighted"}:
+            raise ValueError("unsupported shared-cost allocation method")
         source = self._repository.get(tenant_id, "cost", shared_cost_id)
         if source is None or source.get("allocation_scope") != "shared":
             raise ValueError("source must be an existing shared cost in this tenant")
         amount = D(source["amount"])
         parsed = {key: D(value) for key, value in weights.items()}
         if any(not value.is_finite() or value < 0 for value in parsed.values()):
-            raise ValueError("allocation weights must be finite and non-negative")
-        if sum(parsed.values(), D(0)) <= 0:
+            raise ValueError("allocation inputs must be finite and non-negative")
+        if allocation_method == "manual" and sum(parsed.values(), D(0)) != amount:
+            raise ValueError("manual allocations must sum exactly to the shared cost amount")
+        if allocation_method != "manual" and sum(parsed.values(), D(0)) <= 0:
             raise ValueError("allocation weights must have a positive total")
         customers = {row["id"] for row in self._repository.list(tenant_id, "customer")}
         if not set(parsed).issubset(customers):
@@ -154,7 +158,14 @@ class SharedCostAllocationService:
         allocated = D(0)
         records = []
         for index, (customer_id, weight) in enumerate(ordered):
-            share = amount - allocated if index == len(ordered) - 1 else amount * weight / total_weight
+            if allocation_method == "manual":
+                share = weight
+            elif allocation_method == "equal_share":
+                share = amount / D(len(ordered))
+            else:
+                share = amount - allocated if index == len(ordered) - 1 else amount * weight / total_weight
+            if index == len(ordered) - 1 and allocation_method != "manual":
+                share = amount - allocated
             allocated += share
             record_id = _stable("alloc", shared_cost_id, allocation_version, customer_id)
             records.append({
@@ -168,19 +179,39 @@ class SharedCostAllocationService:
                 "customer_id": customer_id, "period": source["period"],
                 "occurred_at": source["occurred_at"], "cost_category": source["cost_category"],
                 "amount": format(share, "f"), "currency": source["currency"],
-                "allocation_scope": "customer", "allocation_method": "manual",
+                "allocation_scope": "customer", "allocation_method": allocation_method,
                 "allocation_version": allocation_version,
                 "cost_basis": source.get("cost_basis", "UnblendedCost"),
                 "description": f"Allocated from shared cost {shared_cost_id} using approved weights; version {allocation_version}; actor {actor_sub}",
                 "external_refs": [{"system": "margin_guard_shared_cost", "id": shared_cost_id}],
                 "_entity_type": "cost",
             })
-        if len(records) > 33:
-            raise ValueError("allocation exceeds atomic transaction limit of 33 customers")
+        if len(records) > 32:
+            raise ValueError("allocation exceeds atomic transaction limit of 32 customers plus audit evidence")
+        evidence_id = _stable("evidence", shared_cost_id, allocation_version)
+        evidence = {
+            "schema_version": "1.0", "tenant_id": tenant_id, "id": evidence_id,
+            "created_at": now, "updated_at": now,
+            "source": {"system": "margin_guard_cost_allocation", "record_id": f"{shared_cost_id}:{allocation_version}", "retrieved_at": now},
+            "evidence_type": "calculation", "subject_type": "cost", "subject_id": shared_cost_id,
+            "observed_at": now, "captured_at": now,
+            "source_system": "margin_guard_cost_allocation",
+            "source_record_id": f"{shared_cost_id}:{allocation_version}",
+            "integrity_status": "verified", "visibility": "tenant",
+            "summary": f"Shared cost {shared_cost_id} allocated using {allocation_method}; version {allocation_version}; actor {actor_sub}",
+            "extracted_fields": {
+                "shared_cost_id": shared_cost_id, "allocation_version": allocation_version,
+                "allocation_method": allocation_method, "actor_sub": actor_sub,
+                "allocated_amount": format(allocated, "f"),
+                "customer_ids": ",".join(customer_id for customer_id, _ in ordered),
+            },
+            "_entity_type": "evidence",
+        }
+        records.append(evidence)
         result = self._repository.put_many_atomic(tenant_id, records)
         return {
             "shared_cost_id": shared_cost_id, "allocation_version": allocation_version,
-            "records": len(records), "inserted": result["inserted"],
+            "records": len(records) - 1, "evidence_id": evidence_id, "inserted": result["inserted"],
             "duplicates": result["duplicates"], "allocated_amount": format(allocated, "f"),
             "currency": source["currency"],
         }
