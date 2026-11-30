@@ -16,7 +16,7 @@ from typing import Any, Protocol
 import boto3
 from botocore.config import Config
 
-from marginguard.ingestion.errors import RepositoryError
+from marginguard.ingestion.errors import IdempotencyConflict, RepositoryError
 
 SOURCE_SYSTEM = "aws_cost_explorer"
 COST_METRIC = "UnblendedCost"
@@ -368,6 +368,8 @@ class CostExplorerSyncService:
                 result = self._repository.put_many_atomic(tenant_id, records[offset:offset + WRITE_BATCH_SIZE])
                 inserted += result["inserted"]
                 duplicates += result["duplicates"]
+        except IdempotencyConflict as exc:
+            raise CostExplorerSyncConflict("existing source line changed; an audited correction is required") from exc
         except RepositoryError as exc:
             raise CostExplorerSyncConflict(
                 "cost persistence failed or an existing source line changed; "
