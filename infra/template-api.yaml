@@ -31,7 +31,8 @@ Parameters:
     Type: String
     MinLength: 20
     MaxLength: 2048
-    AllowedPattern: '^arn:aws:bedrock:[a-z0-9-]+:[0-9]{12}:(foundation-model|inference-profile)/[A-Za-z0-9.:/_-]+
+    AllowedPattern: "^arn:aws:bedrock:[a-z0-9-]+:(|[0-9]{12}):(foundation-model|inference-profile)/[A-Za-z0-9.:/_-]+$"
+    Description: Exact model or inference-profile ARN allowed for InvokeModel; no wildcard
 
 Globals:
   Function:
