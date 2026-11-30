@@ -23,7 +23,7 @@ def evaluate_investigation(payload: dict[str, Any], *, allowed_evidence_ids: set
     observed_rules = {rule for finding in payload["findings"] for rule in finding["related_rule_ids"]}
     if expected_rules and not expected_rules.issubset(observed_rules):
         raise EvaluationFailure(f"expected detector rules missing from investigation: {sorted(expected_rules-observed_rules)}")
-    if not payload["findings"] and payload["overall_confidence"] == "high" and payload["missing_data_warnings":
+    if not payload["findings"] and payload["overall_confidence"] == "high" and payload["missing_data_warnings"]
         raise EvaluationFailure("high confidence is not allowed when the result reports missing data and no findings")
     return {"schema_valid":True,"evidence_valid":True,"finding_count":len(payload["findings"]),
             "cited_evidence_count":len(cited),"expected_rules_checked":len(expected_rules or set())}
