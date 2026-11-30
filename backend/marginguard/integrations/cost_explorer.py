@@ -103,7 +103,7 @@ def _category(service: str, amount: Decimal) -> str:
         return "aws_ai_inference"
     if any(term in value for term in ("database", "rds", "dynamodb", "redshift", "elasticache")):
         return "aws_database"
-    if any(term in value for term for term in ("s3", "ebs", "storage", "backup")):
+    if any(term in value for term in ("s3", "ebs", "storage", "backup")):
         return "aws_storage"
     if any(term in value for term in ("data transfer", "cloudfront", "nat gateway", "network")):
         return "aws_network"
