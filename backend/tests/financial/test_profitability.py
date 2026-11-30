@@ -42,7 +42,7 @@ def cost(repo, cost_id, amount, *, scope="customer", customer_id="cust-1", categ
         "cost", cost_id, customer_id=customer_id, period="2026-11",
         occurred_at="2026-11-01T00:00:00Z", cost_category=category,
         amount=str(amount), currency="INR", allocation_scope=scope,
-        allocation_method="direct" if scope == "customer" else "unallocated",
+        allocation_method="direct" if scope == "customer" else "manual" if scope == "shared" else "unallocated",
         description="fixture cost", **extra,
     )
 
