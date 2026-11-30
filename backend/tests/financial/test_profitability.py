@@ -208,9 +208,7 @@ def test_contract_revenue_is_prorated_for_partial_service_month():
     repo = seed()
     contract = repo.get("tenant-a", "contract", "contract-1")
     contract["service_start"] = "2026-11-16"
-    repo.put_many_atomic("tenant-a", [
-        record("contract", "contract-2", **{k: v for k, v in contract.items() if k not in {"schema_version", "tenant_id", "id", "created_at", "updated_at", "source"}})
-    ])
+    repo._records[("tenant-a", "contract", "contract-1")] = contract
     result = ProfitabilityService(repo).calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
@@ -221,10 +219,7 @@ def test_non_monthly_variable_contract_revenue_is_incomplete():
     repo = seed()
     contract = repo.get("tenant-a", "contract", "contract-1")
     contract["revenue_period"] = "variable"
-    # Use a new source identity so the repository's source-idempotency rules remain intact.
-    repo.put_many_atomic("tenant-a", [
-        record("contract", "contract-variable", **{k: v for k, v in contract.items() if k not in {"schema_version", "tenant_id", "id", "created_at", "updated_at", "source"}})
-    ])
+    repo._records[("tenant-a", "contract", "contract-1")] = contract
     result = ProfitabilityService(repo).calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
