@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 
 D = Decimal
@@ -41,7 +41,7 @@ class CostCorrectionService:
             tenant_id, original_cost_id, reason, actor_sub, correction_id
         )):
             raise ValueError("tenant, source cost, reason, actor and correction ID are required")
-        if len(reason) > 350 or len(correction_id) > 48:
+        if len(reason) > 250 or len(correction_id) > 48 or len(actor_sub) > 128:
             raise ValueError("correction reason or ID exceeds its limit")
         original = self._repository.get(tenant_id, "cost", original_cost_id)
         if original is None:
@@ -50,6 +50,8 @@ class CostCorrectionService:
             raise ValueError("original cost has an unsupported allocation scope")
         if not isinstance(replacement_amount, str):
             raise TypeError("replacement_amount must be a decimal string")
+        if not __import__("re").fullmatch(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?", replacement_amount):
+            raise ValueError("replacement_amount must use canonical decimal-string notation")
         try:
             amount = D(replacement_amount)
         except InvalidOperation as exc:
@@ -144,9 +146,9 @@ class SharedCostAllocationService:
         self, *, tenant_id: str, shared_cost_id: str, allocation_version: str,
         weights: dict[str, str], actor_sub: str, allocation_method: str = "manual",
     ) -> dict[str, Any]:
-        if not weights or not allocation_version or not actor_sub:
+        if not isinstance(weights, dict) or not weights or not isinstance(allocation_version, str) or not allocation_version or len(allocation_version) > 64 or not isinstance(actor_sub, str) or not actor_sub or len(actor_sub) > 128:
             raise ValueError("allocation version, actor and customer allocation inputs are required")
-        if allocation_method not in {"manual", "equal_share", "usage_weighted", "revenue_weighted"}:
+        if not isinstance(allocation_method, str) or allocation_method not in {"manual", "equal_share", "usage_weighted", "revenue_weighted"}:
             raise ValueError("unsupported shared-cost allocation method")
         source = self._repository.get(tenant_id, "cost", shared_cost_id)
         if source is None or source.get("allocation_scope") not in {"shared", "unallocated"}:
@@ -191,15 +193,16 @@ class SharedCostAllocationService:
         allocated = D(0)
         records = []
         for index, (customer_id, weight) in enumerate(ordered):
-            if allocation_method == "manual":
-                share = weight
-            elif allocation_method == "equal_share":
-                share = amount / D(len(ordered))
-            else:
-                share = amount - allocated if index == len(ordered) - 1 else amount * weight / total_weight
-            if index == len(ordered) - 1 and allocation_method != "manual":
-                share = amount - allocated
-            allocated += share
+            with localcontext(Context(prec=34)):
+                if allocation_method == "manual":
+                    share = weight
+                elif allocation_method == "equal_share":
+                    share = amount / D(len(ordered))
+                else:
+                    share = amount - allocated if index == len(ordered) - 1 else amount * weight / total_weight
+                if index == len(ordered) - 1 and allocation_method != "manual":
+                    share = amount - allocated
+                allocated += share
             record_id = _stable("alloc", shared_cost_id, allocation_version, customer_id)
             records.append({
                 "schema_version": "1.0", "tenant_id": tenant_id, "id": record_id,
