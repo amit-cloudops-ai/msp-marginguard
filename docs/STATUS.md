@@ -26,7 +26,7 @@ Last updated: 30 Nov 2026
 
 ## Not started / not verified
 - Frontend login/upload experience, tenant administration workflow, margin-risk detection, investigation agent, simulator, action centre and full product infrastructure remain unimplemented. The API and persistence adapters are implemented as deployment candidates but are not deployed.
-- First-class one-time/variable revenue ledger and period-close/source reconciliation workflow remain follow-on domain enhancements.
+- Dedicated period-close/source reconciliation workflow remains a follow-on domain enhancement; v1 uses authenticated completeness assertions persisted with calculation evidence.
 - Account connection rotation/offboarding workflow remains unimplemented.
 - Synthetic-data generator and ground-truth fixtures.
 - No AWS resources have been created and no deployment has been attempted.
