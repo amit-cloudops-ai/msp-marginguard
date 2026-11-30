@@ -78,6 +78,11 @@ class InMemoryRepository:
         record = self._records.get((tenant_id, entity_type, record_id))
         return dict(record) if record is not None else None
 
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        return [dict(record) for (owner, kind, _), record in self._records.items() if owner == tenant_id and kind == entity_type][:limit]
+
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any], tuple[str, str, str] | None]] = []
         seen_sources: dict[tuple[str, str], str] = {}
@@ -147,6 +152,20 @@ class DynamoDbRepository:
             raise RepositoryError("tenant-scoped record lookup failed") from exc
         item = response.get("Item")
         return json.loads(item["record_json"]) if item else None
+
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        try:
+            response = self._table.query(
+                KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
+                ExpressionAttributeValues={":pk": self._pk(tenant_id), ":prefix": f"{entity_type.upper()}#"},
+                Limit=limit,
+                ConsistentRead=True,
+            )
+        except Exception as exc:
+            raise RepositoryError("tenant-scoped record listing failed") from exc
+        return [json.loads(item["record_json"]) for item in response.get("Items", [])]
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         if len(records) > 33:
