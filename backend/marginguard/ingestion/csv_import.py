@@ -251,28 +251,27 @@ class CsvIngestor:
         if len(raw) > MAX_FIELD_CHARS:
             raise ValueError(f"{field_name} exceeds maximum field length")
         expected = definition.get("type")
-        if expected == "array" or expected == "object" or "$ref" in definition:
-            if raw in {"null", "NULL"} and "null" in (expected if isinstance(expected, list) else []):
-                return None
-            if expected in {"array", "object"}:
-                try:
-                    return json.loads(raw)
-                except json.JSONDecodeError as exc:
-                    raise ValueError(f"{field_name} must contain valid JSON") from exc
-            # Decimal/currency/id references are strings in the canonical schema.
-            return raw
-        if isinstance(expected, list) and "null" in expected and raw.lower() == "null":
+        expected_types = set(expected) if isinstance(expected, list) else {expected}
+        if "null" in expected_types and raw.lower() == "null":
             return None
-        if expected == "boolean":
+        if "array" in expected_types or "object" in expected_types:
+            try:
+                return json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{field_name} must contain valid JSON") from exc
+        if "$ref" in definition:
+            # Decimal, currency and identifier references are canonical strings.
+            return raw
+        if "boolean" in expected_types:
             values = {"true": True, "false": False}
             if raw.lower() not in values:
                 raise ValueError(f"{field_name} must be true or false")
             return values[raw.lower()]
-        if expected == "integer":
+        if "integer" in expected_types:
             if not re.fullmatch(r"0|[1-9][0-9]*", raw):
                 raise ValueError(f"{field_name} must be a non-negative integer")
             return int(raw)
-        if expected == "number":
+        if "number" in expected_types:
             try:
                 value = Decimal(raw)
             except InvalidOperation as exc:
