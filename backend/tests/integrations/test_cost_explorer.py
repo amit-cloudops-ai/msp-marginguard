@@ -14,6 +14,7 @@ from marginguard.integrations.cost_explorer import (
     CostExplorerLimitExceeded,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
+    S3CostCache,
     CostExplorerUnavailable,
     InMemoryCostCache,
 )
@@ -295,4 +296,56 @@ def test_sdk_client_factory_pins_cost_explorer_endpoint_and_retries():
     assert service_name == "ce"
     assert kwargs["region_name"] == "us-east-1"
     assert kwargs["config"].retries["mode"] == "standard"
-    assert kwargs["config"].retries["total_max_attempts"] == 5
+    assert kwargs["config"].retries["max_attempts"] == 4
+
+
+def test_s3_cache_is_tenant_prefixed_encrypted_and_expires():
+    import io
+
+    class FakeS3:
+        def __init__(self):
+            self.objects = {}
+            self.last_put = None
+
+        def put_object(self, **kwargs):
+            self.last_put = kwargs
+            self.objects[(kwargs["Bucket"], kwargs["Key"])] = kwargs["Body"]
+
+        def get_object(self, Bucket, Key):
+            return {"Body": io.BytesIO(self.objects[(Bucket, Key)])}
+
+    client = FakeS3()
+    cache = S3CostCache(client, "margin-cache-bucket")
+    key = "a" * 64
+    expires = NOW + timedelta(hours=1)
+    rows = [{"day": "2026-11-01", "amount": "1.00"}]
+    cache.put(key, rows, expires, tenant_id="tenant_a")
+    assert client.last_put["ServerSideEncryption"] == "AES256"
+    assert client.last_put["Key"].startswith("tenants/tenant_a/cost-explorer-cache/")
+    assert cache.get(key, NOW, tenant_id="tenant_a") == rows
+    assert cache.get(key, expires, tenant_id="tenant_a") is None
+    with pytest.raises(ValueError, match="tenant_id"):
+        cache.get(key, NOW)
+
+
+def test_s3_cache_does_not_cross_tenant_prefixes():
+    import io
+
+    class NotFound(Exception):
+        response = {"Error": {"Code": "NoSuchKey"}}
+
+    class FakeS3:
+        def __init__(self):
+            self.keys = []
+
+        def get_object(self, Bucket, Key):
+            self.keys.append(Key)
+            raise NotFound()
+
+    client = FakeS3()
+    cache = S3CostCache(client, "margin-cache-bucket")
+    cache.get("b" * 64, NOW, tenant_id="tenant_one")
+    cache.get("b" * 64, NOW, tenant_id="tenant_two")
+    assert client.keys[0] != client.keys[1]
+    assert client.keys[0].startswith("tenants/tenant_one/")
+    assert client.keys[1].startswith("tenants/tenant_two/")
