@@ -46,7 +46,7 @@ Represents the commercial agreement for one customer. Required: customer referen
 
 - A contract belongs to exactly one customer in the same tenant.
 - Contract number is unique within a tenant.
-- Revenue is non-negative. Refunds/credits are cost/adjustment records with source evidence; they do not rewrite historic contract terms.
+- Revenue ledger lines are positive except explicit adjustment/refund rows, which may be negative and reduce recognized net revenue. Negative amounts on other revenue types are rejected. AWS credits/refunds remain signed negative cost lines.
 - Billing models: fixed, time-and-materials, usage-based or hybrid.
 - Revenue periods: monthly, quarterly, annual, one-time or variable.
 - Included hours and overage rate are optional contract terms; they are not actual labour consumption.
