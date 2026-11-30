@@ -190,7 +190,8 @@ class StrandsMarginInvestigator:
         model = BedrockModel(model_id=self.model_id,region_name=self.region_name,
                              max_tokens=self.max_tokens,temperature=0)
         agent = Agent(model=model,tools=[get_margin_summary,get_cost_breakdown,get_labour_summary,
-            get_ticket_summary,get_sla_summary,get_historical_baseline],system_prompt=SYSTEM_PROMPT)
+            get_ticket_summary,get_sla_summary,get_historical_baseline],system_prompt=SYSTEM_PROMPT,
+            retry_strategy=None,callback_handler=None)
         prompt = (f"Investigate customer {tools.context.customer_id} for period {tools.context.period}. "
                   "Call the necessary read-only tools. Return only JSON with summary, findings, overall_confidence, "
                   "and missing_data_warnings. Use exact evidence IDs from tool results.")
