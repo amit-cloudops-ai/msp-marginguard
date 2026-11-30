@@ -91,3 +91,15 @@ def test_cost_allocation_scope_must_match_customer_and_method():
         {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/cost"}
     )
     assert list(validator.iter_errors(cost))
+
+
+def test_negative_revenue_amount_is_allowed_only_for_adjustment_type():
+    schema = load_schema()
+    example = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))["records"]["revenue"].copy()
+    validator = Draft202012Validator(
+        {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/revenue"}
+    )
+    adjustment = {**example, "revenue_type": "adjustment", "amount": "-125.00"}
+    usage = {**example, "revenue_type": "usage", "amount": "-125.00"}
+    assert not list(validator.iter_errors(adjustment))
+    assert list(validator.iter_errors(usage))
