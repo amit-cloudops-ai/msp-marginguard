@@ -31,6 +31,13 @@ Principle: deterministic services own the facts; the agent investigates the fact
 - The authenticated upload route is `POST /v1/imports/{entityType}`; approved import profiles are deployment configuration, not client input.
 - See `infra/template-api.yaml` and `docs/deployment/api-ingestion-deployment.md`.
 
+## AWS Cost Explorer ingestion
+- Read-only Cost Explorer `GetCostAndUsage` adapter: daily `UnblendedCost` grouped by linked account and service, filtered by a server-owned tenant account allowlist.
+- Cost lines are normalized into canonical records and remain explicitly unallocated; account IDs are never treated as customer IDs.
+- Six-hour tenant-scoped cache supports S3 persistence; bounded pagination, retries and result ceilings protect API spend and runtime.
+- Revised source amounts fail with an explicit correction conflict. An audited reversal/replacement workflow is required before enabling recurring refresh of mutable billing periods.
+- The adapter is implemented but the API route, tenant account-connection workflow and IAM permission expansion remain gated work. See `docs/data/cost-explorer-integration.md`.
+
 ## CSV ingestion and persistence
 - Each CSV upload has an explicit entity type and configured column mapping; the importer never guesses columns.
 - The complete file is validated before writes. A single invalid row rejects the whole file.
