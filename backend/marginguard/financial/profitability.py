@@ -237,7 +237,7 @@ class ProfitabilityService:
             amount = self._amount(cost, "amount")
             from_shared = any(ref.get("system") == "margin_guard_shared_cost" for ref in cost.get("external_refs", []))
             if from_shared:
-                allocation_methods.add(cost.get("allocation_method", "manual"))
+                allocation_methods.add(cost.get("allocation_policy", cost.get("allocation_method", "manual")))
             is_aws = bool(cost.get("aws_account_id") or cost.get("aws_service") or cost.get("cost_basis"))
             if cost.get("cost_category") in CLOUD_CATEGORIES or is_aws:
                 cloud_values.append(amount)
