@@ -10,6 +10,8 @@ import hashlib
 import json
 from typing import Any, Protocol
 
+from boto3.dynamodb.types import TypeSerializer
+
 from .errors import IdempotencyConflict, RepositoryError
 
 
@@ -126,6 +128,10 @@ class DynamoDbRepository:
     def __init__(self, table: Any) -> None:
         self._table = table
         self._client = table.meta.client
+        self._serializer = TypeSerializer()
+
+    def _ddb_item(self, item: dict[str, Any]) -> dict[str, Any]:
+        return {key: self._serializer.serialize(value) for key, value in item.items()}
 
     @staticmethod
     def _pk(tenant_id: str) -> str:
@@ -175,14 +181,14 @@ class DynamoDbRepository:
                 record_key = {"PK": self._pk(tenant_id), "SK": f"{entity_type.upper()}#{record['id']}"}
                 writes.append({"Put": {
                     "TableName": self._table.name,
-                    "Item": {**record_key, "entity_type": entity_type,
-                             "record_json": json.dumps(record, sort_keys=True, separators=(",", ":"))},
+                    "Item": self._ddb_item({**record_key, "entity_type": entity_type,
+                             "record_json": json.dumps(record, sort_keys=True, separators=(",", ":"))}),
                     "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
                 }})
                 writes.append({"Put": {
                     "TableName": self._table.name,
-                    "Item": {**idem_key, "content_hash": digest, "record_id": record["id"],
-                             "entity_type": entity_type},
+                    "Item": self._ddb_item({**idem_key, "content_hash": digest, "record_id": record["id"],
+                             "entity_type": entity_type}),
                     "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
                 }})
                 unique_digest = natural_key(record, entity_type)
@@ -197,7 +203,7 @@ class DynamoDbRepository:
                         raise RepositoryError("tenant-scoped natural key already exists")
                     writes.append({"Put": {
                         "TableName": self._table.name,
-                        "Item": {**unique_key, "record_id": record["id"], "entity_type": entity_type},
+                        "Item": self._ddb_item({**unique_key, "record_id": record["id"], "entity_type": entity_type}),
                         "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
                     }})
                 inserted += 1
