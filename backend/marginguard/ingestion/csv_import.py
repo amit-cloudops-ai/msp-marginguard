@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from .errors import CsvFormatError, IdempotencyConflict, IngestionError, ReferentialIntegrityError, RepositoryError
+from .errors import CsvFormatError, IdempotencyConflict, IngestionError, RepositoryError
 from .repository import Repository, RepositoryReferenceValidator
 
 ENTITY_TYPES = frozenset({
