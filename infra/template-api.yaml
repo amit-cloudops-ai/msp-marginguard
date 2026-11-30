@@ -166,8 +166,8 @@ Resources:
             Principal: "*"
             Action: 's3:*'
             Resource:
-              - !GetAtt MarginGuardUploads.Arn
-              - !Sub '${MarginGuardUploads.Arn}/*'
+              - Fn::GetAtt: [MarginGuardUploads, Arn]
+              - Fn::Sub: "${MarginGuardUploads.Arn}/*"
             Condition:
               Bool:
                 aws:SecureTransport: false
