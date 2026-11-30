@@ -373,11 +373,14 @@ def test_audited_cost_correction_allows_future_sync_and_detects_next_revision():
     )
     assert refreshed["corrected"] == 1
     assert refreshed["inserted"] == 0
-    with pytest.raises(CostExplorerSyncConflict, match="changed again"):
+    with pytest.raises(CostExplorerSyncConflict, match="changed again") as conflict:
         service.sync(
             tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
             linked_account_ids=(ACCOUNT,), force_refresh=True,
         )
+    assert conflict.value.source_record_id == original_id
+    assert conflict.value.previous_amount == "80"
+    assert conflict.value.new_amount == "90.00"
     CostCorrectionService(repository, lambda: NOW).correct(
         tenant_id="tenant_a", original_cost_id=original_id,
         replacement_amount="90", reason="Second AWS revision", actor_sub="admin",
