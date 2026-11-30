@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
@@ -42,7 +43,7 @@ class CostCorrectionService:
         )):
             raise ValueError("tenant, source cost, reason, actor and correction ID are required")
         if len(reason) > 250 or len(correction_id) > 48 or len(actor_sub) > 128:
-            raise ValueError("correction reason or ID exceeds its limit")
+            raise ValueError("correction reason, ID or actor exceeds its limit")
         original = self._repository.get(tenant_id, "cost", original_cost_id)
         if original is None:
             raise ValueError("original cost does not exist in this tenant")
@@ -50,7 +51,7 @@ class CostCorrectionService:
             raise ValueError("original cost has an unsupported allocation scope")
         if not isinstance(replacement_amount, str):
             raise TypeError("replacement_amount must be a decimal string")
-        if not __import__("re").fullmatch(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?", replacement_amount):
+        if not re.fullmatch(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?", replacement_amount):
             raise ValueError("replacement_amount must use canonical decimal-string notation")
         try:
             amount = D(replacement_amount)
@@ -154,6 +155,8 @@ class SharedCostAllocationService:
         if source is None or source.get("allocation_scope") not in {"shared", "unallocated"}:
             raise ValueError("source must be an existing shared or unallocated cost in this tenant")
         amount = D(source["amount"])
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in weights.items()):
+            raise TypeError("allocation weights must map string customer IDs to decimal strings")
         try:
             parsed = {key: D(value) for key, value in weights.items()}
         except (InvalidOperation, TypeError) as exc:
