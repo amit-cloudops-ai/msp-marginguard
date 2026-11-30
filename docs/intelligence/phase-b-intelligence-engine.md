@@ -1,6 +1,6 @@
 # Phase B — Intelligence Engine
 
-Status: implementation branch under CI verification. No AWS account calls, local execution, resource creation or deployment have been performed.
+Status: implemented and merged in PR #9. Post-merge main CI passed Ruff, cfn-lint and 172 tests. No AWS account calls, local execution, resource creation or deployment have been performed.
 
 ## B1 — Deterministic deterioration detection
 
