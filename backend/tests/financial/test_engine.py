@@ -33,11 +33,11 @@ def test_basic_margin_is_exact_and_complete():
 
 def test_calculation_does_not_round_money_or_percentage():
     result = compute_margin(mk(
-        revenue=D("3"), cloud_cost=D("1"), labour_cost=D("0"), other_direct_cost=D("0")
+        revenue=D(3), cloud_cost=D(1), labour_cost=D(0), other_direct_cost=D(0)
     ))
-    assert result.direct_costs == D("1")
-    assert result.gross_profit == D("2")
-    assert result.gross_margin_pct == D("200") / D("3")
+    assert result.direct_costs == D(1)
+    assert result.gross_profit == D(2)
+    assert result.gross_margin_pct == D(200) / D(3)
     assert round_for_presentation(result.gross_margin_pct) == D("66.67")
 
 
@@ -56,7 +56,7 @@ def test_presentation_rejects_non_decimal_or_non_finite(value):
 @pytest.mark.parametrize("places", [-1, 9, 1.5, True])
 def test_presentation_rejects_invalid_precision(places):
     with pytest.raises(ValueError):
-        round_for_presentation(D("1"), places)
+        round_for_presentation(D(1), places)
 
 
 def test_negative_margin():
