@@ -57,7 +57,7 @@ def test_canonical_schema_has_tenant_scoped_core_entities():
     schema = load_schema()
     for entity_type in ENTITY_TYPES:
         entity = schema["$defs"][entity_type]
-        required = set(entity["allOf"][0]["required"]) | set(entity["allOf"][1]["required"])
+        required = set(schema["$defs"]["base"]["required"]) | set(entity["allOf"][1]["required"])
         assert {"schema_version", "tenant_id", "id", "source"} <= required
         assert entity["unevaluatedProperties"] is False
 
