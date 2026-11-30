@@ -314,5 +314,5 @@ def test_handler_returns_retryable_503_for_storage_failure(monkeypatch):
 
 def test_dynamodb_membership_resolver_rejects_read_only_roles_for_import():
     table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE", "role": "viewer"}])
-    with pytest.raises(AuthorizationError, match="active membership"):
+    with pytest.raises(AuthorizationError, match="no active import membership"):
         DynamoDbMembershipResolver(table).resolve("cognito-sub")
