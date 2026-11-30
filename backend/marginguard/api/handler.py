@@ -20,7 +20,10 @@ from typing import Any
 import boto3
 
 from marginguard.api.errors import (
-    ApiError, AuthenticationError, RequestError, UnsupportedMediaType,
+    ApiError,
+    AuthenticationError,
+    RequestError,
+    UnsupportedMediaType,
 )
 from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter
 from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
@@ -81,7 +84,7 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
     except (KeyError, json.JSONDecodeError) as exc:
         raise RuntimeError("IMPORT_PROFILES_JSON is missing or invalid") from exc
     if not isinstance(profiles, dict):
-        raise RuntimeError("IMPORT_PROFILES_JSON must be an object")
+        raise TypeError("IMPORT_PROFILES_JSON must be an object")
     for key, profile in profiles.items():
         if not PROFILE_ID.fullmatch(key) or not isinstance(profile, dict):
             raise RuntimeError("import profile configuration is invalid")
