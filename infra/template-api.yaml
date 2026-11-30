@@ -173,7 +173,7 @@ Resources:
             Action: s3:*
             Resource:
               - !GetAtt MarginGuardUploads.Arn
-              - !Sub ${MarginGuardUploads.Arn}/*
+              - !Sub '${MarginGuardUploads.Arn}/*'
             Condition:
               Bool:
                 aws:SecureTransport: false
