@@ -1,0 +1,272 @@
+# ruff: noqa: I001
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from marginguard.ingestion import (
+    CsvImportSpec,
+    CsvIngestor,
+    DynamoDbRepository,
+    InMemoryRepository,
+    RepositoryReferenceValidator,
+)
+from marginguard.ingestion.errors import CsvFormatError, RepositoryError
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SCHEMA = json.loads((ROOT / "schemas/canonical-v1.schema.json").read_text(encoding="utf-8"))
+EXAMPLES = json.loads((ROOT / "schemas/examples/canonical-v1.example.json"))["records"]
+FIXED_NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+
+
+def make_ingestor(repository=None, reference_validator=None):
+    repository = repository or InMemoryRepository()
+    return CsvIngestor(
+        schema=SCHEMA,
+        repository=repository,
+        reference_validator=reference_validator,
+        clock=lambda: FIXED_NOW,
+    ), repository
+
+
+def customer_csv(source_id="crm-001", customer_code="ACME-01", display_name="Acme"):
+    return (
+        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        f"{source_id},{customer_code},Acme Manufacturing Pvt Ltd,{display_name},active,INR,Asia/Kolkata\n"
+    ).encode()
+
+
+def customer_spec(tenant="tenant_a"):
+    return CsvImportSpec(
+        entity_type="customer",
+        field_mapping={
+            "customer_code": "customer_code",
+            "legal_name": "legal_name",
+            "display_name": "display_name",
+            "status": "status",
+            "billing_currency": "billing_currency",
+            "timezone": "timezone",
+        },
+        source_system="crm",
+        source_id_column="source_id",
+        tenant_id=tenant,
+    )
+
+
+def test_customer_csv_import_persists_canonical_tenant_record():
+    ingestor, repository = make_ingestor()
+    result = ingestor.import_csv(customer_csv(), customer_spec())
+    assert result.status == "accepted"
+    assert (result.rows_seen, result.inserted, result.duplicates) == (1, 1, 0)
+    stored = repository.get("tenant_a", "customer", next(iter(repository._records))[2])
+    assert stored["customer_code"] == "ACME-01"
+    assert stored["tenant_id"] == "tenant_a"
+    assert "_entity_type" not in stored
+
+
+def test_reimport_is_idempotent_even_when_batch_and_generated_ids_change():
+    ingestor, _ = make_ingestor()
+    first = ingestor.import_csv(customer_csv(), customer_spec())
+    second = ingestor.import_csv(customer_csv(), customer_spec())
+    assert first.inserted == 1
+    assert second.status == "accepted"
+    assert second.inserted == 0
+    assert second.duplicates == 1
+
+
+def test_same_source_identity_with_changed_payload_is_conflict():
+    ingestor, repository = make_ingestor()
+    assert ingestor.import_csv(customer_csv(), customer_spec()).status == "accepted"
+    result = ingestor.import_csv(customer_csv(display_name="Changed Acme"), customer_spec())
+    assert result.status == "conflict"
+    assert len(repository._records) == 1
+
+
+def test_natural_customer_key_is_unique_within_tenant_and_batch_atomic():
+    ingestor, repository = make_ingestor()
+    payload = (
+        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        "crm-1,ACME,Acme Pvt Ltd,Acme,active,INR,Asia/Kolkata\n"
+        "crm-2,acme,Acme Pvt Ltd,Acme Duplicate,active,INR,Asia/Kolkata\n"
+    ).encode()
+    result = ingestor.import_csv(payload, customer_spec())
+    assert result.status == "conflict"
+    assert result.inserted == 0
+    assert repository._records == {}
+
+
+def test_customer_codes_are_unique_per_tenant_not_globally():
+    ingestor, repository = make_ingestor()
+    assert ingestor.import_csv(customer_csv(), customer_spec("tenant_a")).inserted == 1
+    assert ingestor.import_csv(customer_csv(), customer_spec("tenant_b")).inserted == 1
+    assert len(repository._records) == 2
+    assert repository.get("tenant_b", "customer", "not-the-id") is None
+
+
+def test_tenant_id_column_is_rejected_even_when_blank():
+    ingestor, _ = make_ingestor()
+    payload = b"tenant_id,source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+    with pytest.raises(CsvFormatError, match="tenant_id column is forbidden"):
+        ingestor.import_csv(payload, customer_spec())
+
+
+def test_tenant_identity_is_server_supplied_and_validated():
+    ingestor, _ = make_ingestor()
+    with pytest.raises(CsvFormatError, match="trusted tenant context"):
+        ingestor.import_csv(customer_csv(), customer_spec(" "))
+
+
+def test_unknown_field_mapping_is_rejected_before_any_write():
+    ingestor, repository = make_ingestor()
+    spec = CsvImportSpec(
+        entity_type="customer",
+        field_mapping={"customer_code": "customer_code", "oops": "tenant_id"},
+        source_system="crm",
+        source_id_column="source_id",
+        tenant_id="tenant_a",
+    )
+    with pytest.raises(CsvFormatError, match="envelope fields"):
+        ingestor.import_csv(b"source_id,customer_code,oops\n1,A,tenant_a\n", spec)
+    assert repository._records == {}
+
+
+def test_invalid_row_rejects_entire_file_without_partial_persistence():
+    ingestor, repository = make_ingestor()
+    payload = (
+        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        "crm-1,GOOD,Good Pvt Ltd,Good,active,INR,Asia/Kolkata\n"
+        "crm-2,BAD,Bad Pvt Ltd,Bad,not-a-status,INR,Asia/Kolkata\n"
+    ).encode()
+    result = ingestor.import_csv(payload, customer_spec())
+    assert result.status == "rejected"
+    assert result.inserted == 0
+    assert result.errors
+    assert repository._records == {}
+
+
+def test_currency_allowlist_is_enforced_beyond_schema_shape():
+    ingestor, _ = make_ingestor()
+    payload = customer_csv().replace(b",INR,", b",XYZ,")
+    spec = CsvImportSpec(**{**customer_spec().__dict__, "supported_currencies": frozenset({"INR"})})
+    result = ingestor.import_csv(payload, spec)
+    assert result.status == "rejected"
+    assert "allowlist" in result.errors[0].message
+
+
+def test_contract_reference_must_exist_in_same_tenant():
+    repository = InMemoryRepository()
+    validator = RepositoryReferenceValidator(repository)
+    ingestor, _ = make_ingestor(repository, validator)
+    contract = EXAMPLES["contract"]
+    headers = (
+        "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
+        "recurring_revenue,revenue_period,services,cost_allocation_policy\n"
+    )
+    row = (
+        "contract-source,missing-customer,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,"
+        '"[{"service_code":"CLOUD","name":"Cloud"}]",direct_only\n'
+    )
+    result = ingestor.import_csv((headers + row).encode(), CsvImportSpec(
+        entity_type="contract",
+        field_mapping={
+            "customer_id": "customer_id", "contract_number": "contract_number", "status": "status",
+            "service_start": "service_start", "billing_model": "billing_model", "currency": "currency",
+            "recurring_revenue": "recurring_revenue", "revenue_period": "revenue_period",
+            "services": "services", "cost_allocation_policy": "cost_allocation_policy",
+        },
+        source_system="contracts", source_id_column="source_id", tenant_id="tenant_a",
+    ))
+    assert result.status == "rejected"
+    assert "does not exist in this tenant" in result.errors[0].message
+
+
+def test_contract_import_succeeds_after_customer_exists():
+    repository = InMemoryRepository()
+    ingestor, _ = make_ingestor(repository, RepositoryReferenceValidator(repository))
+    customer = EXAMPLES["customer"]
+    repository.put_many_atomic("tenant_a", [{**customer, "tenant_id": "tenant_a", "_entity_type": "customer"}])
+    payload = (
+        "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
+        "recurring_revenue,revenue_period,services,cost_allocation_policy\n"
+        'source-1,customer_001,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
+        '"[{"service_code":"CLOUD","name":"Cloud"}]",direct_only\n'
+    ).encode()
+    spec = CsvImportSpec(
+        entity_type="contract",
+        field_mapping={
+            "customer_id": "customer_id", "contract_number": "contract_number", "status": "status",
+            "service_start": "service_start", "billing_model": "billing_model", "currency": "currency",
+            "recurring_revenue": "recurring_revenue", "revenue_period": "revenue_period",
+            "services": "services", "cost_allocation_policy": "cost_allocation_policy",
+        },
+        source_system="contracts", source_id_column="source_id", tenant_id="tenant_a",
+    )
+    assert ingestor.import_csv(payload, spec).inserted == 1
+
+
+def test_bad_utf8_and_oversized_upload_are_rejected():
+    ingestor, _ = make_ingestor()
+    with pytest.raises(CsvFormatError, match="UTF-8"):
+        ingestor.import_csv(b"\xff", customer_spec())
+    with pytest.raises(CsvFormatError, match="1 MB"):
+        ingestor.import_csv(b"x" * 1_000_001, customer_spec())
+
+
+def test_duplicate_headers_and_overflow_columns_are_rejected():
+    ingestor, _ = make_ingestor()
+    with pytest.raises(CsvFormatError, match="duplicate columns"):
+        ingestor.import_csv(b"source_id,source_id\na,b\n", customer_spec())
+    with pytest.raises(CsvFormatError, match="more values"):
+        ingestor.import_csv(b"source_id,customer_code\na,b,c\n", customer_spec())
+
+
+def test_boolean_and_integer_values_are_strictly_parsed():
+    from marginguard.ingestion.csv_import import CsvIngestor
+
+    assert CsvIngestor._parse_value("true", {"type": "boolean"}, "billable") is True
+    with pytest.raises(ValueError, match="true or false"):
+        CsvIngestor._parse_value("yes", {"type": "boolean"}, "billable")
+    with pytest.raises(ValueError, match="non-negative integer"):
+        CsvIngestor._parse_value("-1", {"type": "integer"}, "count")
+
+
+class FakeDynamoClient:
+    def __init__(self):
+        self.calls = []
+
+    def transact_write_items(self, **kwargs):
+        self.calls.append(kwargs)
+
+
+class FakeTable:
+    name = "margin-guard-test"
+
+    def __init__(self):
+        self.items = {}
+        self.meta = type("Meta", (), {"client": FakeDynamoClient()})()
+
+    def get_item(self, Key, ConsistentRead=False):
+        return {"Item": self.items[tuple(Key.values())]} if tuple(Key.values()) in self.items else {}
+
+
+def test_dynamodb_adapter_uses_tenant_partition_and_atomic_transaction():
+    table = FakeTable()
+    repo = DynamoDbRepository(table)
+    record = {**EXAMPLES["customer"], "tenant_id": "tenant_a", "_entity_type": "customer"}
+    result = repo.put_many_atomic("tenant_a", [record])
+    assert result == {"inserted": 1, "duplicates": 0}
+    actions = table.meta.client.calls[0]["TransactItems"]
+    assert len(actions) == 3
+    assert all(action["Put"]["Item"]["PK"] == "TENANT#tenant_a" for action in actions)
+    assert actions[0]["Put"]["Item"]["SK"].startswith("CUSTOMER#")
+
+
+def test_dynamodb_adapter_rejects_cross_tenant_write_before_transaction():
+    table = FakeTable()
+    repo = DynamoDbRepository(table)
+    record = {**EXAMPLES["customer"], "tenant_id": "tenant_b", "_entity_type": "customer"}
+    with pytest.raises(RepositoryError, match="does not match"):
+        repo.put_many_atomic("tenant_a", [record])
+    assert table.meta.client.calls == []
