@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from jsonschema import Draft202012Validator, FormatChecker
 
 from .archive import S3RawUploadArchive
-from .errors import CsvFormatError, IdempotencyConflict, IngestionError
+from .errors import CsvFormatError, IdempotencyConflict, IngestionError, RepositoryError
 from .repository import Repository, RepositoryReferenceValidator
 
 ENTITY_TYPES = frozenset({
