@@ -10,7 +10,7 @@
 
 - `PUT /v1/aws/accounts/{accountId}`: tenant_admin only. Accepts a dedicated role ARN and external ID, validates account/role correspondence, assumes the role and verifies STS caller identity. No Cost Explorer call is made during linking.
 - `GET /v1/aws/accounts`: returns tenant-scoped account connection metadata and last-sync status; never returns the external ID.
-- `POST /v1/aws/cost-sync`: operator/tenant_admin only. Requires one linked account ID, inclusive start and exclusive end dates, maximum 180 days per request, optional forced refresh. One account per invocation bounds runtime and upstream cost.
+- `POST /v1/aws/cost-sync`: operator/tenant_admin only. Requires one linked account ID, inclusive start and exclusive end dates, maximum 90 days per request, optional forced refresh. One account per invocation bounds runtime and upstream cost.
 - `POST /v1/costs/{costId}/corrections`: tenant_admin only. Appends a reversal of the latest effective amount, replacement cost and verified evidence in one transaction.
 - `POST /v1/costs/{costId}/allocations`: tenant_admin only. Materializes customer-attributed cost records and audit evidence using manual, equal-share, usage-weighted or revenue-weighted allocation.
 
