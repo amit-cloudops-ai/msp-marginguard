@@ -35,7 +35,7 @@ def populated():
     return repo
 
 
-def test_detector_emits_all_seven_required_rule_families_with_evidence():
+def test_detector_emits_all_required_rule_families_with_evidence():
     findings=MarginDeteriorationDetector(populated()).detect(tenant_id="t1",customer_id="c1",period="2026-11")
     rules={f.rule_id for f in findings}
     assert {"AWS_COST_SPIKE","LABOUR_HOURS_SPIKE","REPEATED_MAJOR_INCIDENTS","TICKET_VOLUME_GROWTH",
