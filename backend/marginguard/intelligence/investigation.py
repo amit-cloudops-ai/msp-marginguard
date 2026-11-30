@@ -61,20 +61,31 @@ class InvestigationContext:
 class ReadOnlyInvestigationTools:
     """Narrow tool facade with server-controlled tenant context and a hard call budget."""
     def __init__(self, repository: Any, profitability_service: Any, context: InvestigationContext,
-                 completeness: Any, *, max_calls: int = 8, max_records: int = 15) -> None:
+                 completeness: Any, *, max_calls: int = 8, max_records: int = 15,
+                 max_result_bytes: int = 24000) -> None:
         self.repository = repository
         self.profitability = profitability_service
         self.context = context
         self.completeness = completeness
         self.max_calls = max_calls
         self.max_records = max_records
+        self.max_result_bytes = max_result_bytes
+        self.result_bytes = 0
         self.calls = 0
         self._evidence_ids: set[str] = set()
+        self._rule_ids: set[str] = set()
 
     def _budget(self) -> None:
         self.calls += 1
         if self.calls > self.max_calls:
             raise InvestigationError("investigation tool-call budget exceeded")
+
+    def _consume(self, value: Any) -> Any:
+        size = len(json.dumps(value,separators=(",",":"),ensure_ascii=False,default=str).encode("utf-8"))
+        if self.result_bytes + size > self.max_result_bytes:
+            raise InvestigationError("investigation context byte budget exceeded")
+        self.result_bytes += size
+        return value
 
     def _records(self, entity: str, predicate) -> list[dict[str, Any]]:
         self._budget()
@@ -90,16 +101,17 @@ class ReadOnlyInvestigationTools:
                 "allocation_method","aws_service","aws_region","aws_account_id","hours","hourly_rate",
                 "approval_status","work_type","priority","status","category","is_billable",
                 "created_at_source","updated_at_source","resolved_at","metric","measured_value",
-                "unit","result","breach_duration","ticket_id","contract_id","description","summary",
-                "source","evidence_ids","allocation_policy","included_hours_per_period","included_hours_period",
-                "billing_model","revenue_period","recurring_revenue","services"
+                "unit","result","breach_duration","ticket_id","contract_id",
+                "evidence_ids","allocation_policy","included_hours_per_period","included_hours_period",
+                "billing_model","revenue_period","recurring_revenue"
             }}
-            # Prompt injection defense: strip control chars and bound all human-supplied text.
-            for key in ("description","summary","category","aws_service"):
+            # Only bounded categorical labels are exposed; free-form ticket/contract
+            # text and source metadata never enter the model context.
+            for key in ("category","aws_service"):
                 if isinstance(item.get(key), str):
-                    item[key] = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", item[key])[:160]
+                    item[key] = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", item[key])[:80]
             safe.append(item)
-        return safe
+        return self._consume(safe)
 
     def margin_summary(self) -> dict[str, Any]:
         self._budget()
@@ -111,7 +123,7 @@ class ReadOnlyInvestigationTools:
         ids = [r["id"] for r in evidence]
         self._evidence_ids.update(ids)
         self._evidence_ids.update(result.source_record_ids)
-        return {"period":result.period,"currency":result.currency,"revenue":str(result.revenue) if result.revenue is not None else None,
+        summary = {"period":result.period,"currency":result.currency,"revenue":str(result.revenue) if result.revenue is not None else None,
             "direct_costs":str(result.direct_costs) if result.direct_costs is not None else None,
             "gross_profit":str(result.gross_profit) if result.gross_profit is not None else None,
             "gross_margin_pct":str(result.gross_margin_pct) if result.gross_margin_pct is not None else None,
@@ -119,6 +131,7 @@ class ReadOnlyInvestigationTools:
             "completeness":result.completeness.value,"missing":list(result.missing),
             "source_record_ids":list(result.source_record_ids),"calculation_version":result.calc_version,
             "input_fingerprint":result.input_fingerprint,"evidence_ids":ids}
+        return self._consume(summary)
 
     def cost_breakdown(self) -> list[dict[str, Any]]:
         return self._records("cost",lambda r:r.get("period")==self.context.period and
@@ -142,11 +155,16 @@ class ReadOnlyInvestigationTools:
         # The detector output is deterministic and includes its source records/calculation.
         for finding in findings:
             self._evidence_ids.update(finding.source_record_ids)
-        return {"findings":[finding.__dict__ for finding in findings]}
+            self._rule_ids.add(finding.rule_id)
+        return self._consume({"findings":[finding.__dict__ for finding in findings]})
 
     @property
     def evidence_ids(self) -> set[str]:
         return set(self._evidence_ids)
+
+    @property
+    def rule_ids(self) -> set[str]:
+        return set(self._rule_ids)
 
 
 class StrandsMarginInvestigator:
@@ -211,6 +229,11 @@ class StrandsMarginInvestigator:
             unknown = set(finding["evidence_ids"]) - tools.evidence_ids
             if unknown:
                 raise InvestigationError("agent cited evidence IDs not returned by authorized tools")
+            unsupported_rules = set(finding["related_rule_ids"]) - tools.rule_ids
+            if unsupported_rules:
+                raise InvestigationError("agent cited deterministic rules not returned by the baseline tool")
+        if payload["missing_data_warnings"] and payload["overall_confidence"] == "high":
+            raise InvestigationError("high overall confidence is invalid when missing-data warnings are present")
         return payload
 
 
