@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from marginguard.ingestion.repository import InMemoryRepository
