@@ -22,6 +22,17 @@ Parameters:
     Type: Number
     Default: 30
     AllowedValues: [7, 14, 30, 60, 90, 120, 150, 180, 365]
+  BedrockModelId:
+    Type: String
+    MinLength: 1
+    MaxLength: 256
+    Description: Explicit Bedrock model or inference-profile ID selected after the offline evaluation gate
+  BedrockInvokeResourceArn:
+    Type: String
+    MinLength: 20
+    MaxLength: 2048
+    AllowedPattern: "^arn:aws:bedrock:[a-z0-9-]+:(|[0-9]{12}):(foundation-model|inference-profile)/[A-Za-z0-9.:/_-]+$"
+    Description: Exact model or inference-profile ARN allowed for InvokeModel; no wildcard
 
 Globals:
   Function:
@@ -36,6 +47,9 @@ Globals:
         UPLOAD_BUCKET_NAME: !Ref MarginGuardUploads
         TENANT_REQUESTS_PER_MINUTE: !Ref TenantRequestsPerMinute
         LOG_LEVEL: INFO
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        BEDROCK_REGION: !Ref AWS::Region
+        AGENT_MAX_TOKENS: "1800"
 
 Resources:
   MarginGuardUserPool:
@@ -221,6 +235,11 @@ Resources:
               Action:
                 - sts:AssumeRole
               Resource: "arn:aws:iam::*:role/MarginGuardCostExplorerReadOnly"
+            - Sid: InvokeConfiguredBedrockModelOnly
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: !Ref BedrockInvokeResourceArn
       Events:
         ImportCsv:
           Type: HttpApi
@@ -278,6 +297,54 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        DetectMarginFindings:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers/{customerId}/findings/{period}
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        InvestigateCustomerMargin:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers/{customerId}/investigations/{period}
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        SimulateMarginRecovery:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers/{customerId}/simulations/{period}
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        CreateRecommendation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/recommendations
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        ListRecommendations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/recommendations
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        DecideRecommendation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/recommendations/{actionId}/decision
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
 
   MarginGuardApiLogGroup:
     Type: AWS::Logs::LogGroup
@@ -297,3 +364,4 @@ Outputs:
     Value: !Ref MarginGuardData
   UploadBucketName:
     Value: !Ref MarginGuardUploads
+

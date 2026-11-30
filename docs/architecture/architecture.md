@@ -54,13 +54,12 @@ Principle: deterministic services own the facts; the agent investigates the fact
 - See `docs/data/csv-ingestion-and-persistence.md` for limits, mappings, table contract and API/security requirements.
 - Agent tools receive tenant_id from the server, never from model output.
 
-## Agent investigation (sequence)
-1. User picks customer + period -> API creates an investigation record.
-2. Agent calls tools: get_margin_summary, get_cost_breakdown, get_labour_hours, get_ticket_stats, get_sla_events, get_baseline.
-3. Each tool returns numbers + evidence IDs computed by deterministic code.
-4. Agent returns structured JSON: findings[], each with evidence_ids, confidence, data_gaps.
-5. Server validates that every cited evidence ID exists; uncited claims are dropped.
-6. Recommendations are stored as PENDING; a human approves/rejects; an audit row is written.
+## Phase B — Intelligence engine
+- B1 deterministic detector rules: AWS cost spike, approved labour-hours increase, ticket growth, repeated P1/P2 incidents, SLA breach cluster/workload growth, contract included-hours mismatch and unresolved shared/unallocated spend. Each finding has a stable ID, period, severity, formula, threshold and source record IDs. See docs/intelligence/phase-b-intelligence-engine.md.
+- B2 one Strands Agents SDK orchestrator on Bedrock with six explicit read-only tools. Tenant/customer/period are closed over by server code; no model-provided tenant selectors or write tools. Output is Draft 2020-12 schema validated and every evidence ID must resolve to a source returned by the authorized tools. Tool count and response-token ceilings are enforced; no automatic SDK retry.
+- B3 deterministic Decimal recovery simulator requires complete Phase A financial inputs; scenarios are what-if only and never write ledger changes.
+- B4 recommendation and audit APIs persist evidence-backed actions and append-only approval/rejection events. Human decision only; no infrastructure or billing side effects.
+- Authenticated routes are registered in infra/template-api.yaml. Bedrock InvokeModel is restricted to an explicit model/inference-profile ARN parameter. Live model access and quality evaluation remain a deployment gate.
 
 ## Cost control
 Budget alarm first. Cache Cost Explorer results. Cap agent tokens and tool calls per investigation. Clean-up script before and after demo.
