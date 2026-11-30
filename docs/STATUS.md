@@ -7,7 +7,7 @@ Last updated: 30 Nov 2026
 - [x] Hackathon registration completed; APN affiliation/entrant authorisation confirmed by owner
 - [x] Repository and dependency audit completed for the current tracked foundation; findings recorded in `docs/audits/repository-dependency-audit.md`
 - [x] Financial engine v1 validation and rounding contract implemented; CI lint and all 41 unit tests passed on the audit branch
-- [x] Canonical v1 schemas defined for customer, contract, cost, labour, ticket, SLA policy/measurement and evidence; synthetic examples and schema-validation tests added
+- [x] Canonical v1 schemas defined for customer, contract, recognized revenue, cost, labour, ticket, SLA policy/measurement and evidence; synthetic examples and schema-validation tests added
 
 ## In progress
 - [x] CSV ingestion adapters and tenant-scoped repository adapters implemented; merged PR #5; CI passed Ruff and all 76 tests
