@@ -1,4 +1,5 @@
-from decimal import Context, Decimal as D, localcontext
+from decimal import Context, localcontext
+from decimal import Decimal as D
 
 import pytest
 
