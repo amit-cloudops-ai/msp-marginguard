@@ -125,6 +125,8 @@ def test_cost_records_validate_against_canonical_schema_and_remain_unallocated()
     assert record["aws_account_id"] == ACCOUNT
     assert record["amount"] == "12.3400"
     assert record["cost_category"] == "aws_compute"
+    assert record["cost_basis"] == "UnblendedCost"
+    assert record["source_estimated"] is False
 
 
 def test_negative_costs_are_preserved_as_credits_not_discarded():
