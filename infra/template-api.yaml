@@ -182,11 +182,18 @@ Resources:
     Properties:
       CodeUri: ../backend/
       Handler: marginguard.api.handler.lambda_handler
-      Description: Authenticated, tenant-scoped CSV ingestion endpoint
+      Description: Authenticated, tenant-scoped API for imports, Cost Explorer and profitability
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 25
       ReservedConcurrentExecutions: 2
       Environment:
         Variables:
           COGNITO_CLIENT_IDS: !Ref MarginGuardUserPoolClient
+          DATA_TABLE_NAME: !Ref MarginGuardData
+          UPLOAD_BUCKET_NAME: !Ref MarginGuardUploads
+          TENANT_REQUESTS_PER_MINUTE: "10"
       Policies:
         - Statement:
             - Sid: TenantDataAccess
