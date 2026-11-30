@@ -256,7 +256,7 @@ def test_retry_after_partial_batch_is_idempotent():
     ]
     client = FakeCostExplorer([{"ResultsByTime": [first_day]}])
     repository = FailOnceRepository()
-    service, _, _, cache = make_service(client=client, repository=repository)
+    service, _, _, _ = make_service(client=client, repository=repository)
     with pytest.raises(CostExplorerSyncConflict):
         service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-12-06",
                      linked_account_ids=(ACCOUNT,))
@@ -329,8 +329,6 @@ def test_s3_cache_is_tenant_prefixed_encrypted_and_expires():
 
 
 def test_s3_cache_does_not_cross_tenant_prefixes():
-    import io
-
     class NotFound(Exception):
         response = {"Error": {"Code": "NoSuchKey"}}
 
