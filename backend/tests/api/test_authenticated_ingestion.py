@@ -268,3 +268,19 @@ def test_handler_rejects_tenant_header_not_in_authenticated_memberships(monkeypa
     response = handler.lambda_handler(request, SimpleNamespace())
     assert response["statusCode"] == 403
     assert not hasattr(s3, "request")
+
+
+def test_packaged_import_profiles_cover_all_canonical_entities(monkeypatch):
+    from marginguard.api.handler import _load_profiles
+
+    monkeypatch.delenv("IMPORT_PROFILES_JSON", raising=False)
+    profiles = _load_profiles()
+    assert {profile["entity_type"] for profile in profiles.values()} == {
+        "customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence",
+    }
+    for profile in profiles.values():
+        assert profile["source_id_column"]
+        assert profile["source_system"]
+        assert profile["field_mapping"]
+        assert all(isinstance(source, str) and isinstance(target, str)
+                   for source, target in profile["field_mapping"].items())
