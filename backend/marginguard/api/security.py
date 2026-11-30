@@ -20,15 +20,22 @@ class DynamoDbMembershipResolver:
         if not subject or len(subject) > 256:
             raise AuthorizationError("authenticated subject is missing")
         try:
-            response = self._table.query(
-                KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
-                ExpressionAttributeValues={":pk": f"USER#{subject}", ":prefix": "TENANT#"},
-                ConsistentRead=True,
-            )
+            items: list[dict[str, Any]] = []
+            query: dict[str, Any] = {
+                "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+                "ExpressionAttributeValues": {":pk": f"USER#{subject}", ":prefix": "TENANT#"},
+                "ConsistentRead": True,
+            }
+            while True:
+                response = self._table.query(**query)
+                items.extend(response.get("Items", []))
+                if "LastEvaluatedKey" not in response:
+                    break
+                query["ExclusiveStartKey"] = response["LastEvaluatedKey"]
         except Exception as exc:
             raise AuthorizationError("tenant membership could not be verified") from exc
         memberships = [
-            item for item in response.get("Items", [])
+            item for item in items
             if item.get("status") == "ACTIVE" and item.get("tenant_id")
         ]
         if requested_tenant:
