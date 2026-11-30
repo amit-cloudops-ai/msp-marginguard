@@ -159,20 +159,24 @@ Resources:
             ExpirationInDays: !Ref UploadRetentionDays
             NoncurrentVersionExpiration:
               NoncurrentDays: 30
-      BucketPolicy:
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-            - Sid: DenyInsecureTransport
-              Effect: Deny
-              Principal: "*"
-              Action: s3:*
-              Resource:
-                - !Sub ${MarginGuardUploads.Arn}
-                - !Sub ${MarginGuardUploads.Arn}/*
-              Condition:
-                Bool:
-                  aws:SecureTransport: false
+
+  MarginGuardUploadsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MarginGuardUploads
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt MarginGuardUploads.Arn
+              - !Sub ${MarginGuardUploads.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   MarginGuardApiFunction:
     Type: AWS::Serverless::Function
