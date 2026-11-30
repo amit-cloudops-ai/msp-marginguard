@@ -252,7 +252,7 @@ def handle_cost_route(
                 "account_id": account_id, "status": "correction_required",
                 "error": "existing cost data changed; apply an audited correction before retrying",
             })
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             code = (
                 "account_connection_error" if isinstance(exc, AccountConnectionError)
                 else "cost_persistence_unavailable" if isinstance(exc, CostExplorerPersistenceUnavailable)
