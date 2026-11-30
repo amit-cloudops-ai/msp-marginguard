@@ -265,3 +265,23 @@ def test_correcting_allocated_aws_cost_retires_old_allocation_until_reallocated(
     assert after.cloud_cost == D("80")
     assert after.aws_allocated_cost == D("80")
     assert after.completeness.value == "COMPLETE"
+
+
+def test_variable_contract_revenue_is_recognized_from_revenue_ledger():
+    repo = seed()
+    contract = repo.get("tenant-a", "contract", "contract-1")
+    contract["revenue_period"] = "variable"
+    contract["recurring_revenue"] = "0"
+    repo._records[("tenant-a", "contract", "contract-1")] = contract
+    repo.put_many_atomic("tenant-a", [
+        record("revenue", "revenue-1", customer_id="cust-1", contract_id="contract-1",
+               period="2026-11", occurred_at="2026-11-20T10:00:00Z",
+               revenue_type="usage", amount="1500", currency="INR",
+               description="Usage revenue"),
+    ])
+    result = ProfitabilityService(repo).calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert result.revenue == D("1500")
+    assert result.completeness.value == "COMPLETE"
+    assert "revenue-1" in result.source_record_ids
