@@ -21,6 +21,7 @@ from marginguard.integrations.aws_account_connections import (
 )
 from marginguard.integrations.cost_explorer import (
     CostExplorerAdapter,
+    CostExplorerPersistenceUnavailable,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
     CostExplorerUnavailable,
@@ -169,7 +170,7 @@ def handle_cost_route(
                     "last_sync_error_code": None,
                 })
                 results.append({"account_id": account_id, "status": "succeeded", **result})
-            except CostExplorerSyncConflict as exc:
+            except CostExplorerSyncConflict:
                 store.update_status(tenant_id, account_id, {
                     "last_sync_status": "CORRECTION_REQUIRED",
                     "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -180,8 +181,11 @@ def handle_cost_route(
                 LOGGER.warning(json.dumps({"event": "cost_sync_conflict", "tenant_id": tenant_id,
                                             "account_id": account_id, "actor_sub": actor_sub}))
             except Exception as exc:
-                code = "account_connection_error" if isinstance(exc, AccountConnectionError) else (
-                    "cost_explorer_unavailable" if isinstance(exc, CostExplorerUnavailable) else "sync_failed"
+                code = (
+                    "account_connection_error" if isinstance(exc, AccountConnectionError)
+                    else "cost_persistence_unavailable" if isinstance(exc, CostExplorerPersistenceUnavailable)
+                    else "cost_explorer_unavailable" if isinstance(exc, CostExplorerUnavailable)
+                    else "sync_failed"
                 )
                 try:
                     store.update_status(tenant_id, account_id, {
