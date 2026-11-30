@@ -1,0 +1,1071 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/amit-cloudops-ai/msp-marginguard/blob/main/schemas/canonical-v1.schema.json",
+  "title": "MSP MarginGuard canonical domain schemas v1",
+  "description": "Tenant-scoped canonical records. Money and quantities are decimal strings, never JSON floating-point numbers.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "tenantId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "period": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "Must additionally be validated against the configured ISO-4217 registry."
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "description": "Base-10 decimal string; no exponent, NaN, Infinity or JSON number."
+    },
+    "positiveDecimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "record_id",
+        "retrieved_at"
+      ],
+      "properties": {
+        "system": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "retrieved_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "uri": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "import_batch_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "base": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "id",
+        "created_at",
+        "updated_at",
+        "source"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/tenantId"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "external_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "system",
+              "id"
+            ],
+            "properties": {
+              "system": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "customer": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_code",
+            "legal_name",
+            "display_name",
+            "status",
+            "billing_currency",
+            "timezone"
+          ],
+          "properties": {
+            "customer_code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "legal_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "display_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "status": {
+              "enum": [
+                "prospect",
+                "active",
+                "suspended",
+                "churned"
+              ]
+            },
+            "billing_currency": {
+              "$ref": "#/$defs/currency"
+            },
+            "timezone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "industry": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "country_code": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "uniqueItems": true
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "contract": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "contract_number",
+            "status",
+            "service_start",
+            "billing_model",
+            "currency",
+            "recurring_revenue",
+            "revenue_period",
+            "services",
+            "cost_allocation_policy"
+          ],
+          "properties": {
+            "customer_id": {
+              "$ref": "#/$defs/id"
+            },
+            "contract_number": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "status": {
+              "enum": [
+                "draft",
+                "active",
+                "paused",
+                "expired",
+                "terminated"
+              ]
+            },
+            "service_start": {
+              "type": "string",
+              "format": "date"
+            },
+            "service_end": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "billing_model": {
+              "enum": [
+                "fixed",
+                "time_and_materials",
+                "usage_based",
+                "hybrid"
+              ]
+            },
+            "currency": {
+              "$ref": "#/$defs/currency"
+            },
+            "recurring_revenue": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+            },
+            "revenue_period": {
+              "enum": [
+                "monthly",
+                "quarterly",
+                "annual",
+                "one_time",
+                "variable"
+              ]
+            },
+            "services": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "service_code",
+                  "name"
+                ],
+                "properties": {
+                  "service_code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            },
+            "cost_allocation_policy": {
+              "enum": [
+                "direct_only",
+                "equal_share",
+                "usage_weighted",
+                "revenue_weighted",
+                "manual"
+              ]
+            },
+            "included_hours_per_period": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "included_hours_period": {
+              "enum": [
+                "monthly",
+                "quarterly",
+                "annual"
+              ]
+            },
+            "overage_rate": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "sla_policy_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "renewal_notice_days": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 365
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "cost": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "period",
+            "occurred_at",
+            "cost_category",
+            "amount",
+            "currency",
+            "allocation_scope",
+            "allocation_method",
+            "description"
+          ],
+          "properties": {
+            "customer_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Null only for shared/unallocated records; tenant is always required."
+            },
+            "period": {
+              "$ref": "#/$defs/period"
+            },
+            "occurred_at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "cost_category": {
+              "enum": [
+                "aws_compute",
+                "aws_storage",
+                "aws_network",
+                "aws_database",
+                "aws_ai_inference",
+                "software",
+                "licence",
+                "vendor",
+                "other_direct",
+                "credit",
+                "refund"
+              ]
+            },
+            "amount": {
+              "$ref": "#/$defs/decimal",
+              "description": "Signed amount. Negative values are credits/refunds and must preserve source evidence."
+            },
+            "currency": {
+              "$ref": "#/$defs/currency"
+            },
+            "allocation_scope": {
+              "enum": [
+                "customer",
+                "shared",
+                "unallocated"
+              ]
+            },
+            "allocation_method": {
+              "enum": [
+                "direct",
+                "equal_share",
+                "usage_weighted",
+                "revenue_weighted",
+                "manual",
+                "unallocated"
+              ]
+            },
+            "allocation_version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            },
+            "aws_account_id": {
+              "type": "string",
+              "pattern": "^[0-9]{12}$"
+            },
+            "aws_service": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "aws_region": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "usage_type": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "resource_arn": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "credit_reason": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "original_cost_id": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "customer"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "allocation_method": {
+                    "enum": [
+                      "direct",
+                      "manual"
+                    ]
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "shared"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "type": "null"
+                  },
+                  "allocation_method": {
+                    "enum": [
+                      "equal_share",
+                      "usage_weighted",
+                      "revenue_weighted",
+                      "manual"
+                    ]
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "unallocated"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "type": "null"
+                  },
+                  "allocation_method": {
+                    "const": "unallocated"
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "labour": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "worker_ref",
+            "work_date",
+            "period",
+            "work_type",
+            "hours",
+            "hourly_rate",
+            "currency",
+            "billable",
+            "approval_status"
+          ],
+          "properties": {
+            "customer_id": {
+              "$ref": "#/$defs/id"
+            },
+            "worker_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Pseudonymous worker identifier; do not store employee name/email in the margin ledger."
+            },
+            "work_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "period": {
+              "$ref": "#/$defs/period"
+            },
+            "work_type": {
+              "enum": [
+                "engineering",
+                "support",
+                "incident",
+                "project",
+                "onboarding",
+                "management",
+                "other"
+              ]
+            },
+            "hours": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "hourly_rate": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "currency": {
+              "$ref": "#/$defs/currency"
+            },
+            "billable": {
+              "type": "boolean"
+            },
+            "approval_status": {
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected"
+              ]
+            },
+            "ticket_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "contract_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "extended_cost": {
+              "$ref": "#/$defs/decimal",
+              "description": "Derived value hours × hourly_rate, materialised only with calculation version."
+            },
+            "calculation_version": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ticket": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "ticket_number",
+            "status",
+            "priority",
+            "category",
+            "created_at_source",
+            "updated_at_source",
+            "is_billable"
+          ],
+          "properties": {
+            "customer_id": {
+              "$ref": "#/$defs/id"
+            },
+            "contract_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ticket_number": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "status": {
+              "enum": [
+                "new",
+                "open",
+                "pending_customer",
+                "pending_vendor",
+                "resolved",
+                "closed",
+                "cancelled"
+              ]
+            },
+            "priority": {
+              "enum": [
+                "P1",
+                "P2",
+                "P3",
+                "P4"
+              ]
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "created_at_source": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "updated_at_source": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "first_response_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "resolved_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "closed_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "is_billable": {
+              "type": "boolean"
+            },
+            "estimated_effort_hours": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "actual_effort_hours": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "labour_record_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "sla_measurement_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "summary": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "source_ticket_id": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "sla_policy": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "contract_id",
+            "policy_name",
+            "metric",
+            "target_value",
+            "unit",
+            "measurement_window",
+            "business_calendar",
+            "timezone",
+            "effective_from",
+            "comparison"
+          ],
+          "properties": {
+            "customer_id": {
+              "$ref": "#/$defs/id"
+            },
+            "contract_id": {
+              "$ref": "#/$defs/id"
+            },
+            "policy_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "metric": {
+              "enum": [
+                "first_response_time",
+                "resolution_time",
+                "availability",
+                "incident_acknowledgement",
+                "other"
+              ]
+            },
+            "target_value": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "unit": {
+              "enum": [
+                "minutes",
+                "hours",
+                "percent"
+              ]
+            },
+            "comparison": {
+              "enum": [
+                "lte",
+                "gte"
+              ]
+            },
+            "measurement_window": {
+              "enum": [
+                "per_ticket",
+                "daily",
+                "weekly",
+                "monthly"
+              ]
+            },
+            "business_calendar": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "timezone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "effective_from": {
+              "type": "string",
+              "format": "date"
+            },
+            "effective_to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "exclusions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "sla_measurement": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "customer_id",
+            "policy_id",
+            "metric",
+            "period",
+            "measured_value",
+            "unit",
+            "result",
+            "measured_at"
+          ],
+          "properties": {
+            "customer_id": {
+              "$ref": "#/$defs/id"
+            },
+            "policy_id": {
+              "$ref": "#/$defs/id"
+            },
+            "ticket_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "metric": {
+              "enum": [
+                "first_response_time",
+                "resolution_time",
+                "availability",
+                "incident_acknowledgement",
+                "other"
+              ]
+            },
+            "period": {
+              "$ref": "#/$defs/period"
+            },
+            "measured_value": {
+              "$ref": "#/$defs/decimal"
+            },
+            "unit": {
+              "enum": [
+                "minutes",
+                "hours",
+                "percent"
+              ]
+            },
+            "result": {
+              "enum": [
+                "met",
+                "breached",
+                "excluded",
+                "unknown"
+              ]
+            },
+            "measured_at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "breach_duration": {
+              "$ref": "#/$defs/positiveDecimal"
+            },
+            "exclusion_reason": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "evidence": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "evidence_type",
+            "subject_type",
+            "subject_id",
+            "observed_at",
+            "captured_at",
+            "source_system",
+            "source_record_id",
+            "integrity_status",
+            "visibility",
+            "summary"
+          ],
+          "properties": {
+            "evidence_type": {
+              "enum": [
+                "billing_line",
+                "contract_clause",
+                "timesheet",
+                "ticket_event",
+                "sla_measurement",
+                "import_file",
+                "calculation",
+                "agent_finding",
+                "manual_note"
+              ]
+            },
+            "subject_type": {
+              "enum": [
+                "customer",
+                "contract",
+                "cost",
+                "labour",
+                "ticket",
+                "sla_policy",
+                "sla_measurement",
+                "margin_result",
+                "finding"
+              ]
+            },
+            "subject_id": {
+              "$ref": "#/$defs/id"
+            },
+            "observed_at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "captured_at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "source_system": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "source_record_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "source_uri": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 2048
+            },
+            "content_hash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "integrity_status": {
+              "enum": [
+                "verified",
+                "unverified",
+                "transformed",
+                "redacted"
+              ]
+            },
+            "visibility": {
+              "enum": [
+                "tenant",
+                "restricted"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "extracted_fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "supersedes_evidence_id": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "retention_class": {
+              "enum": [
+                "operational",
+                "financial",
+                "audit"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

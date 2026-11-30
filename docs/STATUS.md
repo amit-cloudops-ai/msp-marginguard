@@ -7,9 +7,10 @@ Last updated: 30 Nov 2026
 - [x] Hackathon registration completed; APN affiliation/entrant authorisation confirmed by owner
 - [x] Repository and dependency audit completed for the current tracked foundation; findings recorded in `docs/audits/repository-dependency-audit.md`
 - [x] Financial engine v1 validation and rounding contract implemented; CI lint and all 41 unit tests passed on the audit branch
+- [x] Canonical v1 schemas defined for customer, contract, cost, labour, ticket, SLA policy/measurement and evidence; synthetic examples and schema-validation tests added
 
 ## In progress
-- [ ] Complete CI verification and review of this audit branch
+- [ ] Implement CSV ingestion adapters and tenant-scoped persistence against the canonical schemas
 
 ## Blocked / gated
 - [ ] AWS account plan, billing state, credits, service quotas and selected-region/model access: verify only during the approved deployment preflight

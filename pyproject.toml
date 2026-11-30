@@ -5,7 +5,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "jsonschema>=4.22,<5"]
 
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
@@ -15,3 +15,8 @@ testpaths = ["backend/tests"]
 line-length = 110
 target-version = "py311"
 src = ["backend"]
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+include = ["marginguard*"]
+exclude = ["tests*"]
