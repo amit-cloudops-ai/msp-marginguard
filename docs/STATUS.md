@@ -3,24 +3,21 @@
 Last updated: 30 Nov 2026
 
 ## Done
-- [x] Repo scaffold, brain docs, ADRs, CI workflow
-- [x] Deterministic financial engine v1 (`backend/marginguard/financial/engine.py`) with fixture tests
+- [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
+- [x] Hackathon registration completed; APN affiliation/entrant authorisation confirmed by owner
+- [x] Repository and dependency audit completed for the current tracked foundation; findings recorded in `docs/audits/repository-dependency-audit.md`
+- [x] Financial engine v1 validation and rounding contract implemented; CI lint and all 41 unit tests passed on the audit branch
 
 ## In progress
-- [ ] Nothing yet
+- [ ] Complete CI verification and review of this audit branch
 
-## Blocked / waiting on human
-- [ ] Confirm F13 Technologies is an APN partner and entrant is authorised (REQUIRED before submitting)
-- [ ] Hackathon registration + credits form
-- [ ] Choose Bedrock model/region (ADR-0005)
-
-## Next (in order)
-1. Push repo to GitHub (amit-cloudops-ai), enable CI
-2. AWS account hygiene: budget alarm, MFA, region choice
-3. SAM skeleton + Cognito + deploy "hello" end to end (deploy early!)
-4. CSV import + validation
-5. Cost Explorer read-only adapter
-6. Detection rules -> Agent -> Simulator -> UI
+## Blocked / gated
+- [ ] AWS account plan, billing state, credits, service quotas and selected-region/model access: verify only during the approved deployment preflight
+- [ ] User's maximum out-of-pocket spend beyond any AWS credits: awaiting confirmation
+- [ ] Exact Bedrock model/region selection: follow ADR-0006 evaluation process
+- [ ] Deployment: prohibited until the complete application, tests, security controls, IaC and cost plan are ready and owner explicitly approves
 
 ## Not started / not verified
-Everything beyond the financial engine. Do not describe these as working.
+- Frontend, API, auth, tenant persistence, CSV ingestion, Cost Explorer adapter, detection, agent, simulator, audit/action centre and infrastructure-as-code.
+- Synthetic-data generator and ground-truth fixtures.
+- No AWS resources have been created and no deployment has been attempted.
