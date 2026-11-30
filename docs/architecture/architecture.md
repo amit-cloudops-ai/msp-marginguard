@@ -1,0 +1,33 @@
+# Architecture (v1)
+
+```mermaid
+flowchart LR
+  U[MSP user] --> CF[CloudFront + S3 frontend]
+  CF --> APIGW[API Gateway + Cognito authorizer]
+  APIGW --> L[Lambda API - Python]
+  L --> DDB[(DynamoDB single table)]
+  L --> S3[(S3 uploads/reports)]
+  L --> CE[Cost Explorer read-only]
+  L --> AG[Strands agent Lambda]
+  AG -->|narrow read-only tools| L
+  AG --> BR[Amazon Bedrock]
+  L --> CW[CloudWatch logs/metrics]
+```
+
+Principle: deterministic services own the facts; the agent investigates the facts; a human authorizes actions.
+
+## Tenant isolation
+- tenant_id comes only from the verified Cognito JWT claim.
+- All DynamoDB keys start with `TENANT#<id>`; queries are always scoped by that key.
+- Agent tools receive tenant_id from the server, never from model output.
+
+## Agent investigation (sequence)
+1. User picks customer + period -> API creates an investigation record.
+2. Agent calls tools: get_margin_summary, get_cost_breakdown, get_labour_hours, get_ticket_stats, get_sla_events, get_baseline.
+3. Each tool returns numbers + evidence IDs computed by deterministic code.
+4. Agent returns structured JSON: findings[], each with evidence_ids, confidence, data_gaps.
+5. Server validates that every cited evidence ID exists; uncited claims are dropped.
+6. Recommendations are stored as PENDING; a human approves/rejects; an audit row is written.
+
+## Cost control
+Budget alarm first. Cache Cost Explorer results. Cap agent tokens and tool calls per investigation. Clean-up script before and after demo.
