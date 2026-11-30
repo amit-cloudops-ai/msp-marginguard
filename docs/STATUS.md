@@ -13,7 +13,10 @@ Last updated: 30 Nov 2026
 - [x] CSV ingestion adapters and tenant-scoped repository adapters implemented; merged PR #5; CI passed Ruff and all 76 tests
 - [x] Cognito-authenticated HTTP API, role-gated server-side tenant membership, per-tenant request quota, packaged import profiles, Lambda integration and SAM infrastructure template implemented; PR #6 CI passed Ruff, cfn-lint and all 98 tests
 - [x] Read-only AWS Cost Explorer adapter, canonical cost normalization, bounded pagination/retries, tenant-scoped S3 cache, and synchronization service implemented; PR #7 merged; CI passed Ruff, cfn-lint and all 120 tests
-- [ ] Expose Cost Explorer sync through an authenticated API route after designing trusted tenant AWS-account connection records, least-privilege IAM, rate limits and audited cost-correction handling
+- [x] A1 implementation: authenticated tenant AWS role linking, account status, one-account Cost Explorer sync route, scoped IAM, append-only correction/reversal ledger, shared-cost allocation API and correction-aware resync
+- [x] A2 implementation: calculation version 2, 34-digit Decimal context, currency allowlist, stable input fingerprints, explicit completeness and append-only financial correction/allocation evidence
+- [x] A3 implementation: tenant-scoped profitability aggregation, contract revenue normalization/proration, approved labour, AWS/direct/allocated costs, completeness, trends and persisted calculation evidence
+- [ ] Phase A CI verification and review of issues surfaced by lint/tests
 
 ## Blocked / gated
 - [ ] AWS account plan, billing state, credits, service quotas and selected-region/model access: verify only during the approved deployment preflight
@@ -23,5 +26,7 @@ Last updated: 30 Nov 2026
 
 ## Not started / not verified
 - Frontend login/upload experience, tenant administration workflow, margin-risk detection, investigation agent, simulator, action centre and full product infrastructure remain unimplemented. The API and persistence adapters are implemented as deployment candidates but are not deployed.
+- First-class one-time/variable revenue ledger and period-close/source reconciliation workflow remain follow-on domain enhancements.
+- Account connection rotation/offboarding workflow remains unimplemented.
 - Synthetic-data generator and ground-truth fixtures.
 - No AWS resources have been created and no deployment has been attempted.
