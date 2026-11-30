@@ -25,7 +25,7 @@ The Lambda execution role receives DynamoDB PutItem for connection records, exis
 - Daily `UnblendedCost`; two dimensions: linked account and service.
 - Signed decimal costs preserve credits. Account-level AWS lines remain unallocated; no account/customer inference.
 - Cache: six-hour S3 cache with tenant prefix and SSE-S3; forced refresh bypasses it.
-- API sync bounded to one account, 90 days, one Cost Explorer page and 5,000 records per invocation. Botocore uses two maximum attempts, 2-second connect and 8-second read timeouts to stay within the synchronous API duration budget.
+- API sync bounded to one account, 90 days, one Cost Explorer page and 300 records per invocation. Botocore uses two maximum attempts, 2-second connect and 8-second read timeouts to stay within the synchronous API duration budget.
 - Retryable persistence errors are distinct from changed-source conflicts.
 - A correction never mutates the original source row. It appends a reversal of the latest effective correction amount, a replacement and audit evidence.
 - Subsequent syncs compare upstream values to the latest correction evidence. Matching corrected lines are recognized and not re-imported; a new upstream revision requires another correction.
