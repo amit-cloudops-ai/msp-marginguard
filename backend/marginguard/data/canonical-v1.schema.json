@@ -38,6 +38,10 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
     },
+    "signedDecimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
@@ -338,6 +342,45 @@
       ],
       "unevaluatedProperties": false
     },
+    "revenue": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": [
+            "customer_id", "contract_id", "period", "occurred_at",
+            "revenue_type", "amount", "currency", "description"
+          ],
+          "properties": {
+            "customer_id": { "$ref": "#/$defs/id" },
+            "contract_id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+            "period": { "$ref": "#/$defs/period" },
+            "occurred_at": { "$ref": "#/$defs/timestamp" },
+            "revenue_type": {
+              "enum": ["one_time", "usage", "time_and_materials", "hybrid_variable", "adjustment"]
+            },
+            "amount": {
+              "$ref": "#/$defs/signedDecimal",
+              "description": "Recognized revenue amount; negative values are permitted only for explicit adjustment/refund rows."
+            },
+            "currency": { "$ref": "#/$defs/currency" },
+            "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "invoice_reference": { "type": "string", "maxLength": 128 }
+          }
+        },
+        {
+          "if": {
+            "properties": { "revenue_type": { "const": "adjustment" } },
+            "required": ["revenue_type"]
+          },
+          "then": {},
+          "else": {
+            "properties": { "amount": { "$ref": "#/$defs/positiveDecimal" } }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
     "cost": {
       "allOf": [
         {
@@ -415,6 +458,9 @@
                 "null"
               ],
               "maxLength": 64
+            },
+            "allocation_policy": {
+              "enum": ["direct", "equal_share", "usage_weighted", "revenue_weighted", "manual", "unallocated"]
             },
             "cost_basis": {
               "type": "string",
