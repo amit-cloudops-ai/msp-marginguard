@@ -121,7 +121,7 @@ Resources:
           KeyType: RANGE
       SSESpecification:
         SSEEnabled: true
-        SSEType: AES256
+        SSEType: KMS
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
       TimeToLiveSpecification:
