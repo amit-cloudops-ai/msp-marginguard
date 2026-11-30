@@ -109,7 +109,7 @@ class ReadOnlyInvestigationTools:
             # text and source metadata never enter the model context.
             for key in ("category","aws_service"):
                 if isinstance(item.get(key), str):
-                    item[key] = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", item[key])[:80]
+                    item[key] = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", item[key])[:80]
             safe.append(item)
         return self._consume(safe)
 
