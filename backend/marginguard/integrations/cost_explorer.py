@@ -416,7 +416,7 @@ class CostExplorerSyncService:
             "inserted": inserted,
             "duplicates": duplicates,
             "corrected": corrected,
-            "unallocated": len(records),
+            "unallocated": len(rows),
             "currencies": sorted({row["currency"] for row in rows}),
             "estimated_days": sorted({row["day"] for row in rows if row["estimated"]}),
         }
