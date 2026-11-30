@@ -374,7 +374,7 @@ class CostExplorerSyncService:
                 previous = _decimal_amount(existing["amount"])
                 if previous != amount:
                     raise CostExplorerSyncConflict(
-                        "existing Cost Explorer source line changed; apply an audited correction",
+                        "existing source line changed in Cost Explorer; apply an audited correction",
                         source_record_id=record_id,
                         previous_amount=format(previous, "f"), new_amount=format(amount, "f"),
                     )
