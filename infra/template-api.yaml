@@ -255,6 +255,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        CustomerProfitability:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers/{customerId}/profitability/{period}
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
 
   MarginGuardApiLogGroup:
     Type: AWS::Logs::LogGroup
