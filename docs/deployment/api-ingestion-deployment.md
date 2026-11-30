@@ -48,7 +48,7 @@ No raw CSV content or credentials are logged. Structured logs include request ID
 
 ## Server-side import profiles
 
-Pass a JSON object as the CloudFormation `ImportProfilesJson` parameter. These profiles are trusted deployment configuration, not request input. Keep them in version control or an approved deployment parameter store; they contain mappings, not secrets. Example:
+The server-approved profiles are packaged in `backend/marginguard/data/import-profiles.json`. Eight canonical CSV v1 profiles are provided, one for each entity type. These profiles are trusted code/configuration, not request input. To adapt a profile to a PSA/CRM export, update the source header keys and source system in that file, review the mapping change, and redeploy the Lambda package. Do not pass mappings in an HTTP request or place large mapping JSON in Lambda environment variables (the aggregate environment limit is 4 KB). Example:
 
 ```json
 {
