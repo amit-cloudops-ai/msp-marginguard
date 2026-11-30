@@ -213,8 +213,8 @@ def handle_cost_route(
             span = (date.fromisoformat(payload["end"]) - date.fromisoformat(payload["start"])).days
         except (TypeError, ValueError) as exc:
             raise RequestError("start and end must be YYYY-MM-DD dates") from exc
-        if span <= 0 or span > 180:
-            raise RequestError("one sync request is limited to 180 days; end is exclusive")
+        if span <= 0 or span > 90:
+            raise RequestError("one sync request is limited to 90 days; end is exclusive")
         connection = store.get(tenant_id, account_id)
         if connection is None:
             raise RequestError("AWS account is not connected to this tenant")
@@ -225,7 +225,7 @@ def handle_cost_route(
                 session_factory=lambda **kwargs: boto3.Session(**kwargs),
             )
             adapter = CostExplorerAdapter(
-                build_cost_explorer_client(session), max_pages=10, max_records=5000,
+                build_cost_explorer_client(session), max_pages=1, max_records=5000,
             )
             service = CostExplorerSyncService(
                 adapter=adapter, repository=repository,
