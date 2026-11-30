@@ -2,7 +2,7 @@
 name = "msp-marginguard"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["boto3>=1.35,<2", "jsonschema>=4.22,<5"]
+dependencies = ["boto3>=1.35,<2", "jsonschema>=4.22,<5", "strands-agents>=1.0,<2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "cfn-lint>=1.0"]
