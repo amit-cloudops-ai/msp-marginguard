@@ -239,6 +239,8 @@ def test_boolean_and_integer_values_are_strictly_parsed():
         CsvIngestor._parse_value("yes", {"type": "boolean"}, "billable")
     with pytest.raises(ValueError, match="non-negative integer"):
         CsvIngestor._parse_value("-1", {"type": "integer"}, "count")
+    assert CsvIngestor._parse_value("1", {"type": ["integer", "null"]}, "calculation_version") == 1
+    assert CsvIngestor._parse_value("null", {"type": ["integer", "null"]}, "calculation_version") is None
 
 
 class FakeArchive:
