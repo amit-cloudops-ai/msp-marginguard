@@ -10,6 +10,7 @@ Last updated: 30 Nov 2026
 - [x] Canonical v1 schemas defined for customer, contract, recognized revenue, cost, labour, ticket, SLA policy/measurement and evidence; synthetic examples and schema-validation tests added
 
 ## In progress
+- [x] Phase B implementation: deterministic deterioration rules, Strands/Bedrock investigation boundary, recovery simulator and human action/audit API implemented on `feat/phase-b-intelligence-engine`; CI verification pending
 - [x] CSV ingestion adapters and tenant-scoped repository adapters implemented; merged PR #5; CI passed Ruff and all 76 tests
 - [x] Cognito-authenticated HTTP API, role-gated server-side tenant membership, per-tenant request quota, packaged import profiles, Lambda integration and SAM infrastructure template implemented; PR #6 CI passed Ruff, cfn-lint and all 98 tests
 - [x] Read-only AWS Cost Explorer adapter, canonical cost normalization, bounded pagination/retries, tenant-scoped S3 cache, and synchronization service implemented; PR #7 merged; CI passed Ruff, cfn-lint and all 120 tests
@@ -24,12 +25,16 @@ Last updated: 30 Nov 2026
 - [ ] Exact Bedrock model/region selection: follow ADR-0006 evaluation process
 - [ ] Deployment: prohibited until the complete application, tests, security controls, IaC and cost plan are ready and owner explicitly approves
 
+## Phase B status
+
+Implementation branch: `feat/phase-b-intelligence-engine` (PR #9). Deterministic alerts, single-agent Strands/Bedrock boundary, Decimal recovery simulator, human approval/rejection and append-only audit endpoints are implemented. CI and code review remain in progress. No live Bedrock call or AWS deployment has occurred.
+
 ## Phase A status
 
 **Phase A (A1/A2/A3) implementation is complete and merged in PR #8.** No AWS account calls, local execution, resource creation or deployment have been performed. Cross-account role trust, live Cost Explorer responses and deployed API behavior remain unverified until the owner approves the later AWS preflight.
 
 ## Not started / not verified
-- Frontend login/upload experience, tenant administration workflow, margin-risk detection, investigation agent, simulator, action centre and full product infrastructure remain unimplemented. The API and persistence adapters are implemented as deployment candidates but are not deployed.
+- Frontend login/upload experience, tenant administration workflow and full product infrastructure remain unimplemented. The Phase B API and persistence adapters are implemented as deployment candidates but are not deployed.
 - Dedicated period-close/source reconciliation workflow remains a follow-on domain enhancement; v1 uses authenticated completeness assertions persisted with calculation evidence.
 - Account connection rotation/offboarding workflow remains unimplemented.
 - Synthetic-data generator and ground-truth fixtures.
