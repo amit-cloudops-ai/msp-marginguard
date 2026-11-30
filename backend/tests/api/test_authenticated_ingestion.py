@@ -276,7 +276,7 @@ def test_packaged_import_profiles_cover_all_canonical_entities(monkeypatch):
     monkeypatch.delenv("IMPORT_PROFILES_JSON", raising=False)
     profiles = _load_profiles()
     assert {profile["entity_type"] for profile in profiles.values()} == {
-        "customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence",
+        "customer", "contract", "revenue", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence",
     }
     for profile in profiles.values():
         assert profile["source_id_column"]

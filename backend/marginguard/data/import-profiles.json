@@ -41,6 +41,23 @@
       "cost_allocation_policy": "cost_allocation_policy"
     }
   },
+  "canonical-csv-v1-revenue": {
+    "entity_type": "revenue",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": ["INR", "USD", "EUR", "GBP"],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "contract_id": "contract_id",
+      "period": "period",
+      "occurred_at": "occurred_at",
+      "revenue_type": "revenue_type",
+      "amount": "amount",
+      "currency": "currency",
+      "description": "description",
+      "invoice_reference": "invoice_reference"
+    }
+  },
   "canonical-csv-v1-cost": {
     "entity_type": "cost",
     "source_system": "canonical_csv_v1",

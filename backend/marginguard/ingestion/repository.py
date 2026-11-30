@@ -18,6 +18,8 @@ from .errors import IdempotencyConflict, NaturalKeyConflict, RepositoryError
 class Repository(Protocol):
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None: ...
 
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 5000) -> list[dict[str, Any]]: ...
+
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]: ...
 
 
@@ -77,6 +79,14 @@ class InMemoryRepository:
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None:
         record = self._records.get((tenant_id, entity_type, record_id))
         return dict(record) if record is not None else None
+
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        matches = [dict(record) for (owner, kind, _), record in self._records.items() if owner == tenant_id and kind == entity_type]
+        if len(matches) > limit:
+            raise RepositoryError("tenant-scoped record listing exceeded its safety limit")
+        return matches
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any], tuple[str, str, str] | None]] = []
@@ -147,6 +157,29 @@ class DynamoDbRepository:
             raise RepositoryError("tenant-scoped record lookup failed") from exc
         item = response.get("Item")
         return json.loads(item["record_json"]) if item else None
+
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 5000:
+            raise ValueError("limit must be between 1 and 5000")
+        items: list[dict[str, Any]] = []
+        request: dict[str, Any] = {
+            "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+            "ExpressionAttributeValues": {":pk": self._pk(tenant_id), ":prefix": f"{entity_type.upper()}#"},
+            "Limit": min(limit, 1000),
+            "ConsistentRead": True,
+        }
+        try:
+            while len(items) < limit:
+                response = self._table.query(**request)
+                items.extend(json.loads(item["record_json"]) for item in response.get("Items", []))
+                if not response.get("LastEvaluatedKey"):
+                    break
+                if len(items) >= limit:
+                    raise RepositoryError("tenant-scoped record listing exceeded its safety limit")
+                request["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+        except Exception as exc:
+            raise RepositoryError("tenant-scoped record listing failed") from exc
+        return items[:limit]
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         if len(records) > 33:
@@ -223,7 +256,7 @@ class RepositoryReferenceValidator:
         self._repository = repository
 
     def __call__(self, tenant_id: str, entity_type: str, record_id: str, field_name: str) -> dict[str, Any]:
-        if entity_type not in {"customer", "contract", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
+        if entity_type not in {"customer", "contract", "revenue", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
             raise RepositoryError(f"{field_name} references an unsupported entity type")
         record = self._repository.get(tenant_id, entity_type, record_id)
         if record is None:

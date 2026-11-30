@@ -28,11 +28,11 @@ make infra-lint  # lint SAM/CloudFormation template
 
 ## Authenticated ingestion API
 
-The current API foundation provides `POST /v1/imports/{entityType}` behind a Cognito JWT authorizer. It resolves tenant access from server-side membership records, accepts only server-managed import profiles, and writes through the tenant-scoped DynamoDB/S3 adapters. See `docs/deployment/api-ingestion-deployment.md`. Infrastructure is defined but has not been deployed.
+The authenticated API foundation provides CSV imports plus tenant AWS account linking, account sync status, read-only Cost Explorer synchronization, audited cost corrections, shared-cost allocations and customer-period profitability calculations. Tenant access is resolved from server-side Cognito membership. See `docs/data/phase-a-backend-platform.md`, `docs/security/aws-cost-explorer-cross-account-role.md` and `docs/deployment/api-ingestion-deployment.md`. Infrastructure is defined but has not been deployed.
 
 ## AWS Cost Explorer integration
 
-A read-only daily `UnblendedCost` adapter, canonical normalization, bounded pagination/retries, tenant-scoped six-hour caching (S3 production adapter), and unit tests are implemented. AWS account spend remains unallocated until an explicit customer mapping/allocation policy exists. The integration library is not yet exposed through an API route and has not been live-tested or deployed. See `docs/data/cost-explorer-integration.md`.
+A read-only daily `UnblendedCost` adapter is wired to authenticated cross-account role connections and a bounded sync endpoint. AWS spend is never guessed onto a customer: operators explicitly allocate shared/unallocated spend. Revised source lines are handled through append-only reversal/replacement evidence. The integration has not been live-tested or deployed because the AWS gate remains closed. See `docs/data/cost-explorer-integration.md` and `docs/data/phase-a-backend-platform.md`.
 
 ## Status honesty
 

@@ -16,6 +16,27 @@ class DynamoDbMembershipResolver:
     def __init__(self, table: Any) -> None:
         self._table = table
 
+    def role_for(self, subject: str, tenant_id: str) -> str:
+        try:
+            memberships: list[dict[str, Any]] = []
+            request: dict[str, Any] = {
+                "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+                "ExpressionAttributeValues": {":pk": f"USER#{subject}", ":prefix": "TENANT#"},
+                "ConsistentRead": True,
+            }
+            while True:
+                response = self._table.query(**request)
+                memberships.extend(response.get("Items", []))
+                if not response.get("LastEvaluatedKey"):
+                    break
+                request["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+        except Exception as exc:
+            raise ServiceUnavailable("tenant role could not be verified") from exc
+        membership = next((item for item in memberships if item.get("tenant_id") == tenant_id and item.get("status") == "ACTIVE"), None)
+        if membership is None:
+            raise AuthorizationError("active tenant membership is required")
+        return membership.get("role", "")
+
     def resolve(self, subject: str, requested_tenant: str | None = None) -> str:
         if not subject or len(subject) > 256:
             raise AuthorizationError("authenticated subject is missing")
@@ -53,8 +74,14 @@ class DynamoDbMembershipResolver:
 
 
 class InMemoryMembershipResolver:
-    def __init__(self, memberships: dict[str, set[str]]) -> None:
+    def __init__(self, memberships: dict[str, set[str]], roles: dict[tuple[str, str], str] | None = None) -> None:
         self._memberships = memberships
+        self._roles = roles or {}
+
+    def role_for(self, subject: str, tenant_id: str) -> str:
+        if tenant_id not in self._memberships.get(subject, set()):
+            raise AuthorizationError("active tenant membership is required")
+        return self._roles.get((subject, tenant_id), "tenant_admin")
 
     def resolve(self, subject: str, requested_tenant: str | None = None) -> str:
         tenants = self._memberships.get(subject, set())

@@ -421,3 +421,31 @@ def test_reference_repository_outage_is_not_misreported_as_invalid_csv():
     )
     with pytest.raises(RepositoryError, match="database unavailable"):
         ingestor.import_csv(payload, spec)
+
+
+def test_revenue_csv_import_requires_same_tenant_customer_and_contract():
+    repository = InMemoryRepository()
+    ingestor, _ = make_ingestor(repository, RepositoryReferenceValidator(repository))
+    customer = {**EXAMPLES["customer"], "tenant_id": "tenant_a", "_entity_type": "customer"}
+    contract = {**EXAMPLES["contract"], "tenant_id": "tenant_a", "_entity_type": "contract"}
+    repository.put_many_atomic("tenant_a", [customer, contract])
+    payload = (
+        b"source_id,customer_id,contract_id,period,occurred_at,revenue_type,amount,currency,description\n"
+        b"invoice-line-1,customer_001,contract_001,2026-11,2026-11-20T10:00:00Z,usage,12500.00,INR,Usage revenue\n"
+    )
+    spec = CsvImportSpec(
+        entity_type="revenue",
+        field_mapping={
+            "customer_id": "customer_id", "contract_id": "contract_id",
+            "period": "period", "occurred_at": "occurred_at",
+            "revenue_type": "revenue_type", "amount": "amount",
+            "currency": "currency", "description": "description",
+        },
+        source_system="billing", source_id_column="source_id", tenant_id="tenant_a",
+    )
+    result = ingestor.import_csv(payload, spec)
+    assert result.status == "accepted"
+    assert result.inserted == 1
+    saved = repository.list("tenant_a", "revenue")[0]
+    assert saved["amount"] == "12500.00"
+    assert saved["contract_id"] == "contract_001"

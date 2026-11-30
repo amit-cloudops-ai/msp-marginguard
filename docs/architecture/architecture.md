@@ -18,7 +18,7 @@ Principle: deterministic services own the facts; the agent investigates the fact
 
 ## Canonical domain records
 - The formal v1 JSON Schema is `schemas/canonical-v1.schema.json`; examples are in `schemas/examples/`.
-- Customer, contract, cost, labour, ticket, SLA policy/measurement and evidence records share a tenant-scoped envelope and source provenance.
+- Customer, contract, recognized revenue, cost, labour, ticket, SLA policy/measurement and evidence records share a tenant-scoped envelope and source provenance.
 - CSV and AWS Cost Explorer adapters normalize into canonical records before calculations or agent access. Provider field names do not enter domain logic.
 - Cost allocation, approval status, currency, completeness and source de-duplication are validated before margin aggregation. See `docs/data/canonical-data-model.md`.
 
@@ -35,8 +35,16 @@ Principle: deterministic services own the facts; the agent investigates the fact
 - Read-only Cost Explorer `GetCostAndUsage` adapter: daily `UnblendedCost` grouped by linked account and service, filtered by a server-owned tenant account allowlist.
 - Cost lines are normalized into canonical records and remain explicitly unallocated; account IDs are never treated as customer IDs.
 - Six-hour tenant-scoped cache supports S3 persistence; bounded pagination, retries and result ceilings protect API spend and runtime.
-- Revised source amounts fail with an explicit correction conflict. An audited reversal/replacement workflow is required before enabling recurring refresh of mutable billing periods.
-- The adapter is implemented but the API route, tenant account-connection workflow and IAM permission expansion remain gated work. See `docs/data/cost-explorer-integration.md`.
+- Authenticated routes connect tenant-owned linked accounts through a dedicated customer role, expose sync status, and trigger one-account sync requests. The Lambda can assume only the exact read-only role name and validates the returned account identity.
+- Six-hour tenant-scoped S3 cache uses SSE-S3. The synchronous API is bounded to 90 days, one page and 5,000 records per invocation.
+- Revised source amounts require tenant_admin correction: append reversal + replacement + verified evidence. Subsequent sync recognizes the latest correction; a new upstream revision requires a new correction.
+- Customer AWS spend remains unallocated until an explicit manual/equal-share/usage-weighted/revenue-weighted allocation is materialized with audit evidence. Customer margin excludes unresolved unallocated/shared cost.
+- See `docs/data/cost-explorer-integration.md` and `docs/security/aws-cost-explorer-cross-account-role.md`.
+
+## Financial engine and customer profitability
+- Calculation version 2 uses 34-digit Decimal precision, an explicit v1 currency allowlist and stable SHA-256 input fingerprints. No LLM performs financial arithmetic.
+- Customer-period profitability combines normalized recurring contract revenue, canonical one-time/usage/T&M/hybrid-variable revenue lines, direct/allocated AWS costs, approved labour and other direct costs.
+- Source completeness is explicit; missing data remains unknown. Calculation snapshots, corrections and allocations are append-only evidence. See `docs/data/phase-a-backend-platform.md`.
 
 ## CSV ingestion and persistence
 - Each CSV upload has an explicit entity type and configured column mapping; the importer never guesses columns.

@@ -6,7 +6,7 @@
 
 ## 1. Purpose and boundaries
 
-This model is the canonical internal representation for customer, contract, cost, labour, ticket, SLA and evidence data. CSV files, AWS Cost Explorer responses and future PSA/RMM/CRM integrations are adapters into these records; they must not leak provider-specific field names into business logic.
+This model is the canonical internal representation for customer, contract, recognized revenue, cost, labour, ticket, SLA and evidence data. CSV files, AWS Cost Explorer responses and future PSA/RMM/CRM integrations are adapters into these records; they must not leak provider-specific field names into business logic.
 
 The canonical model is tenant-scoped. Every record has a tenant ID, a stable internal ID, timestamps and source provenance. Tenant identity is derived from the authenticated principal on the server. A client-supplied `tenant_id` is never trusted as an authorization boundary.
 
@@ -14,7 +14,7 @@ The JSON Schema is the structural contract. Rules involving multiple records, un
 
 ## 2. Common envelope
 
-All seven entity families use the following envelope:
+All nine entity families use the following envelope:
 
 | Field | Meaning | Rule |
 |---|---|---|
@@ -46,12 +46,22 @@ Represents the commercial agreement for one customer. Required: customer referen
 
 - A contract belongs to exactly one customer in the same tenant.
 - Contract number is unique within a tenant.
-- Revenue is non-negative. Refunds/credits are cost/adjustment records with source evidence; they do not rewrite historic contract terms.
+- Revenue ledger lines are positive except explicit adjustment/refund rows, which may be negative and reduce recognized net revenue. Negative amounts on other revenue types are rejected. AWS credits/refunds remain signed negative cost lines.
 - Billing models: fixed, time-and-materials, usage-based or hybrid.
 - Revenue periods: monthly, quarterly, annual, one-time or variable.
 - Included hours and overage rate are optional contract terms; they are not actual labour consumption.
 - Effective dates are inclusive calendar dates in the contract's agreed timezone.
 - Contract currency must match its customer reporting currency in v1. Currency conversion is out of scope; do not add unlike currencies.
+
+### Recognized revenue
+
+Represents a recognized one-time, usage, time-and-materials, hybrid-variable or positive adjustment revenue line. Required: customer, optional contract, reporting period, occurrence timestamp, revenue type, positive decimal amount, currency and description.
+
+- Recurring fixed/contract revenue is derived from contract terms and normalized to a monthly reporting amount; do not duplicate that same recurring amount as a revenue ledger line.
+- Variable, usage, time-and-materials, one-time and hybrid-variable amounts are recorded as revenue ledger lines and linked to the customer and, where applicable, contract.
+- Revenue amounts are non-negative. Refunds, credits and negative adjustments are represented by explicit cost/adjustment records with source evidence, never by negative revenue.
+- Revenue currency must match the customer billing currency in v1. No FX conversion.
+- Revenue lines are source-idempotent and immutable; corrections require an auditable adjustment record.
 
 ### Cost
 
@@ -118,6 +128,7 @@ Represents a durable provenance item supporting an entity, metric, alert or agen
 Tenant
   ├── Customer
   │     ├── Contract ─────── SLA Policy
+  │     ├── Revenue (recognized one-time / usage / T&M)
   │     │                      └── SLA Measurement ── Ticket (optional)
   │     ├── Cost (direct)
   │     ├── Labour ───────── Ticket (optional)

@@ -11,6 +11,7 @@ from marginguard.integrations.cost_explorer import (
     COST_METRIC,
     CostExplorerAdapter,
     CostExplorerLimitExceeded,
+    CostExplorerPersistenceUnavailable,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
     CostExplorerUnavailable,
@@ -257,7 +258,7 @@ def test_retry_after_partial_batch_is_idempotent():
     client = FakeCostExplorer([{"ResultsByTime": [first_day]}])
     repository = FailOnceRepository()
     service, _, _, _ = make_service(client=client, repository=repository)
-    with pytest.raises(CostExplorerSyncConflict):
+    with pytest.raises(CostExplorerPersistenceUnavailable):
         service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-12-06",
                      linked_account_ids=(ACCOUNT,))
     assert len(repository._records) == 33
@@ -296,7 +297,7 @@ def test_sdk_client_factory_pins_cost_explorer_endpoint_and_retries():
     assert service_name == "ce"
     assert kwargs["region_name"] == "us-east-1"
     assert kwargs["config"].retries["mode"] == "standard"
-    assert kwargs["config"].retries["max_attempts"] == 4
+    assert kwargs["config"].retries["max_attempts"] == 2
 
 
 def test_s3_cache_is_tenant_prefixed_encrypted_and_expires():
@@ -348,3 +349,47 @@ def test_s3_cache_does_not_cross_tenant_prefixes():
     assert client.keys[0] != client.keys[1]
     assert client.keys[0].startswith("tenants/tenant_one/")
     assert client.keys[1].startswith("tenants/tenant_two/")
+
+
+def test_audited_cost_correction_allows_future_sync_and_detects_next_revision():
+    from marginguard.financial.ledger import CostCorrectionService
+
+    client = FakeCostExplorer([page(amount="100.00"), page(amount="80.000"), page(amount="90.00"), page(amount="90.00")])
+    service, _, repository, _ = make_service(client=client)
+    service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,),
+    )
+    original_id = next(iter(repository._records.values()))["id"]
+    correction = CostCorrectionService(repository, lambda: NOW).correct(
+        tenant_id="tenant_a", original_cost_id=original_id,
+        replacement_amount="80", reason="AWS revised usage", actor_sub="admin",
+        correction_id="correction-1",
+    )
+    assert correction["status"] == "applied"
+    refreshed = service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,), force_refresh=True,
+    )
+    assert refreshed["corrected"] == 1
+    assert refreshed["inserted"] == 0
+    with pytest.raises(CostExplorerSyncConflict, match="changed again") as conflict:
+        service.sync(
+            tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+            linked_account_ids=(ACCOUNT,), force_refresh=True,
+        )
+    assert conflict.value.source_record_id == original_id
+    assert conflict.value.previous_amount == "80"
+    assert conflict.value.new_amount == "90.00"
+    CostCorrectionService(repository, lambda: NOW).correct(
+        tenant_id="tenant_a", original_cost_id=original_id,
+        replacement_amount="90", reason="Second AWS revision", actor_sub="admin",
+        correction_id="correction-2",
+    )
+    refreshed_again = service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,), force_refresh=True,
+    )
+    assert refreshed_again["corrected"] == 1
+    costs = repository.list("tenant_a", "cost")
+    assert sum((__import__("decimal").Decimal(row["amount"]) for row in costs), __import__("decimal").Decimal(0)) == __import__("decimal").Decimal("90")

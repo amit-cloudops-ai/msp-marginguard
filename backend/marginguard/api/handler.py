@@ -19,6 +19,7 @@ from typing import Any
 
 import boto3
 
+from marginguard.api.cost_routes import handle_cost_route
 from marginguard.api.errors import (
     ApiError,
     AuthenticationError,
@@ -29,6 +30,8 @@ from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLim
 from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
 from marginguard.ingestion.archive import S3RawUploadArchive
 from marginguard.ingestion.errors import CsvFormatError, IdempotencyConflict, RepositoryError
+from marginguard.integrations.aws_account_connections import AccountConnectionError
+from marginguard.integrations.cost_explorer import CostExplorerPersistenceUnavailable, CostExplorerUnavailable
 
 LOGGER = logging.getLogger()
 LOGGER.setLevel(os.getenv("LOG_LEVEL", "INFO"))
@@ -98,7 +101,7 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
         required = {"entity_type", "source_system", "source_id_column", "field_mapping"}
         if not required.issubset(profile) or not isinstance(profile["field_mapping"], dict):
             raise RuntimeError(f"import profile {key} is incomplete")
-        if profile["entity_type"] not in {"customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"}:
+        if profile["entity_type"] not in {"customer", "contract", "revenue", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"}:
             raise RuntimeError(f"import profile {key} has an unsupported entity type")
         if not profile["source_system"] or not profile["source_id_column"] or not profile["field_mapping"]:
             raise RuntimeError(f"import profile {key} has empty source mapping fields")
@@ -136,6 +139,12 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         table, s3, resolver, limiter, _ = _dependencies()
         tenant_id = resolver.resolve(actor, requested_tenant)
         limiter.check(tenant_id)
+        cost_response = handle_cost_route(
+            event, tenant_id=tenant_id, actor_sub=actor,
+            table=table, s3=s3, membership_resolver=resolver,
+        )
+        if cost_response is not None:
+            return cost_response
         content_type = _header(event, "content-type") or ""
         if content_type.split(";", 1)[0].strip().lower() != "text/csv":
             raise UnsupportedMediaType("content-type must be text/csv")
@@ -186,6 +195,14 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _json_response(422, {"request_id": request_id, "error": {"code": "invalid_csv", "message": str(exc)}})
     except IdempotencyConflict as exc:
         return _json_response(409, {"request_id": request_id, "error": {"code": "import_conflict", "message": str(exc)}})
+    except AccountConnectionError as exc:
+        LOGGER.error(json.dumps({"event": "account_connection_error", "request_id": request_id,
+                                 "tenant_id": tenant_id, "actor_sub": actor, "error_type": type(exc).__name__}))
+        return _json_response(503, {"request_id": request_id, "error": {"code": "account_connection_unavailable", "message": "AWS account connection is temporarily unavailable"}})
+    except (CostExplorerPersistenceUnavailable, CostExplorerUnavailable) as exc:
+        LOGGER.error(json.dumps({"event": "cost_sync_unavailable", "request_id": request_id,
+                                 "tenant_id": tenant_id, "actor_sub": actor, "error_type": type(exc).__name__}))
+        return _json_response(503, {"request_id": request_id, "error": {"code": "cost_sync_unavailable", "message": "AWS cost synchronization is temporarily unavailable"}})
     except RepositoryError as exc:
         LOGGER.error(json.dumps({"event": "import_persistence_error", "request_id": request_id, "tenant_id": tenant_id,
                                  "actor_sub": actor, "batch_id": batch_id, "error_type": type(exc).__name__}))

@@ -9,7 +9,7 @@ The adapter calls only Cost Explorer `GetCostAndUsage`. It does not create resou
 - Metric: `UnblendedCost` only. Do not combine it with amortized, net, blended, billed or contracted cost. A future cost-basis migration requires a separate versioned data contract and recalculation.
 - Granularity: daily. The canonical reporting month is derived from the returned day.
 - Grouping: `LINKED_ACCOUNT` + `SERVICE` (Cost Explorer permits at most two group-by dimensions).
-- Date range: start inclusive, end exclusive. Maximum requested span: 400 days.
+- Date range: start inclusive, end exclusive. The adapter supports up to 400 days, but the synchronous API is deliberately capped at 90 days, one page and 300 records per invocation.
 - Currency: only configured supported currencies (default INR, USD, EUR, GBP); no FX conversion. Unsupported currencies fail closed.
 - Negative values are preserved and categorized as credits. No absolute-value conversion or silent removal.
 - AWS account-level costs remain `unallocated` with `customer_id=null`. There is no account-to-customer inference. Customer margin calculations must exclude these lines until an explicit allocation workflow exists.
@@ -18,7 +18,7 @@ The adapter calls only Cost Explorer `GetCostAndUsage`. It does not create resou
 
 ## Data identity and correction behavior
 
-Each source line is identified by the date, linked account, service, currency and metric. The ID is stable across retries. The repository's existing source-idempotency contract makes exact re-imports no-ops and rejects changed content rather than silently overwriting financial history.
+Each source line is identified by the date, linked account, service, currency and metric. The ID is stable across retries. The repository's existing source-idempotency contract makes exact re-imports no-ops and rejects changed content rather than silently overwriting financial history. Tenant administrators correct a changed source through `POST /v1/costs/{costId}/corrections`, which atomically appends a reversal of the latest effective amount, a replacement and verified evidence. Subsequent syncs recognize the latest correction when its replacement matches the provider value. A further provider revision requires another correction.
 
 Cost Explorer data can be revised after the initial retrieval, including for prior periods. Therefore a forced refresh that finds a changed line raises `CostExplorerSyncConflict`. This is intentional: **v1 does not yet implement an audited correction/reversal workflow**. Do not suppress the conflict or force a second source identity. Before enabling recurring production refreshes for mutable billing periods, implement a correction ledger (reversal + replacement linked to the original source record) and test its effect on margin calculations. This is a known release gate, not a hidden limitation.
 
@@ -33,6 +33,14 @@ The service uses a tenant-scoped cache key over tenant, date range, sorted linke
 Objects use SSE-S3. Cache reads and writes are tenant-prefixed; a missing object is a cache miss, while other S3 errors fail closed. `InMemoryCostCache` is only for tests/single-process development. `S3CostCache` is the production adapter. Do not use an in-memory cache in a multi-instance Lambda deployment.
 
 A normal cache miss makes one or more paginated Cost Explorer API calls; retries are configured through botocore standard retry mode (four maximum attempts), 3-second connect timeout and 20-second read timeout. Safety ceilings are 100 pages, 10,000 normalized records and 400 days. The Cost Explorer request itself is read-only.
+
+## Authenticated API wiring
+
+- `PUT /v1/aws/accounts/{accountId}` links a dedicated role; tenant_admin only.
+- `GET /v1/aws/accounts` exposes status without exposing external IDs.
+- `POST /v1/aws/cost-sync` syncs one linked account per request; operator/tenant_admin. The API limits the date range to 90 days and one Cost Explorer page to bound synchronous execution and request spend.
+- `POST /v1/costs/{costId}/corrections` provides append-only audited corrections.
+- `POST /v1/costs/{costId}/allocations` materializes explicit customer allocations for shared or unallocated costs.
 
 ## Required tenant configuration and IAM
 
@@ -63,3 +71,6 @@ Unit tests use a fake Cost Explorer client and fake S3 client. They cover reques
 
 - [GetCostAndUsage API](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html) — metrics, group-by limits, filters, pagination, date semantics.
 - [Cost Explorer pricing](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/) — API request pricing; verify current rates before deployment.
+
+
+For customer-side cross-account role creation, exact trust and permission policies, API request bodies and security boundaries, see `docs/security/aws-cost-explorer-cross-account-role.md` and ADR-0010.
