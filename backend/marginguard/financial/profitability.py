@@ -169,7 +169,10 @@ class ProfitabilityService:
                 if referenced_contract is None or referenced_contract.get("customer_id") != customer_id:
                     revenue_missing = True
                     continue
-            revenue_values.append(self._amount(row, "amount"))
+            revenue_amount = self._amount(row, "amount")
+            if revenue_amount < 0 and row.get("revenue_type") != "adjustment":
+                raise ValueError("negative revenue is permitted only for explicit adjustment/refund records")
+            revenue_values.append(revenue_amount)
         with localcontext(Context(prec=34)):
             revenue = sum(revenue_values, D(0))
             contract_value = sum(contract_values, D(0))
