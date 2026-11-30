@@ -117,6 +117,15 @@ def handle_intelligence_route(event: dict[str, Any], *, tenant_id: str, actor_su
                 raise RequestError("decision and reason are required")
             result = ActionCentre(repository).decide(tenant_id=tenant_id,action_id=action_id,decision=body["decision"],reason=body["reason"],actor_sub=actor_sub)
             return _response(200,result)
+        if method == "GET" and route.endswith("/audit") and action_id:
+            _role(resolver,actor_sub,tenant_id,{"tenant_admin","operator","viewer"})
+            action = repository.get(tenant_id,"recommendation",action_id)
+            if action is None:
+                return _response(404,{"error":{"code":"recommendation_not_found","message":"recommendation does not exist in this tenant"}})
+            history = [row for row in repository.list(tenant_id,"audit_event") if row.get("action_id") == action_id]
+            decisions = [row for row in repository.list(tenant_id,"recommendation_decision") if row.get("action_id") == action_id]
+            return _response(200,{"action_id":action_id,"audit_events":sorted(history,key=lambda row:row["created_at"]),
+                "decisions":sorted(decisions,key=lambda row:row["created_at"])})
         if method == "GET" and route == "/v1/recommendations":
             _role(resolver,actor_sub,tenant_id,{"tenant_admin","operator","viewer"})
             decisions = {row["action_id"]:row for row in repository.list(tenant_id,"recommendation_decision")}
