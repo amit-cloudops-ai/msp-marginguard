@@ -51,11 +51,11 @@ def test_tools_bind_tenant_and_period_server_side_and_bound_calls():
 
 def test_evaluation_rejects_hallucinated_evidence_ids():
     with pytest.raises(EvaluationFailure,match="hallucinated"):
-        evaluate_investigation(payload(),allowed_evidence_ids={"ev1"},expected_rules={"AWS_COST_SPIKE"})
+        evaluate_investigation(payload(),allowed_evidence_ids=set(),expected_rules={"AWS_COST_SPIKE"})
 
 
 def test_evaluation_accepts_schema_valid_grounded_output():
-    result=evaluate_investigation(payload(),allowed_evidence_ids=set())
+    result=evaluate_investigation(payload(),allowed_evidence_ids={"ev1"})
     assert result["schema_valid"] and result["evidence_valid"]
 
 
