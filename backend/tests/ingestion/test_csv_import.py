@@ -127,7 +127,7 @@ def test_unknown_field_mapping_is_rejected_before_any_write():
         source_id_column="source_id",
         tenant_id="tenant_a",
     )
-    with pytest.raises(CsvFormatError, match="envelope fields"):
+    with pytest.raises(CsvFormatError, match="server generated"):
         ingestor.import_csv(b"source_id,customer_code,oops\n1,A,tenant_a\n", spec)
     assert repository._records == {}
 
@@ -166,7 +166,7 @@ def test_contract_reference_must_exist_in_same_tenant():
     )
     row = (
         "contract-source,missing-customer,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,"
-        '"[{"service_code":"CLOUD","name":"Cloud"}]",direct_only\n'
+        '"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\n'
     )
     result = ingestor.import_csv((headers + row).encode(), CsvImportSpec(
         entity_type="contract",
@@ -191,7 +191,7 @@ def test_contract_import_succeeds_after_customer_exists():
         "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
         "recurring_revenue,revenue_period,services,cost_allocation_policy\n"
         'source-1,customer_001,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
-        '"[{"service_code":"CLOUD","name":"Cloud"}]",direct_only\n'
+        '"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\n'
     ).encode()
     spec = CsvImportSpec(
         entity_type="contract",
