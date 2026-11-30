@@ -284,3 +284,29 @@ def test_packaged_import_profiles_cover_all_canonical_entities(monkeypatch):
         assert profile["field_mapping"]
         assert all(isinstance(source, str) and isinstance(target, str)
                    for source, target in profile["field_mapping"].items())
+
+
+def test_handler_returns_retryable_503_for_storage_failure(monkeypatch):
+    from marginguard.api import handler
+    from marginguard.ingestion.errors import RepositoryError
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    monkeypatch.setenv("UPLOAD_BUCKET_NAME", "private-bucket")
+    monkeypatch.setenv("IMPORT_PROFILES_JSON", json.dumps({"crm-customers": {
+        "entity_type": "customer", "source_system": "crm", "source_id_column": "source_id",
+        "field_mapping": {"customer_code": "customer_code"},
+    }}))
+    table, s3 = FakeTable(), FakeS3()
+    monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}}), NoopLimiter(), None))
+
+    class BrokenIngestor:
+        def __init__(self, **kwargs):
+            pass
+
+        def import_csv(self, payload, spec):
+            raise RepositoryError("database unavailable")
+
+    monkeypatch.setattr(handler, "CsvIngestor", BrokenIngestor)
+    response = handler.lambda_handler(event("source_id,customer_code\\n1,ACME\\n", claims=valid_claims()), SimpleNamespace())
+    assert response["statusCode"] == 503
+    assert json.loads(response["body"])["error"]["code"] == "persistence_unavailable"
