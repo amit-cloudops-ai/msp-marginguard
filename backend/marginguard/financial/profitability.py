@@ -179,8 +179,11 @@ class ProfitabilityService:
             and row.get("extracted_fields", {}).get("original_cost_id")
         ]
         superseded_cost_ids: set[str] = set()
+        period_cost_ids = {row["id"] for row in period_costs}
         for correction in correction_rows:
             fields = correction.get("extracted_fields", {})
+            if fields.get("original_cost_id") in period_cost_ids or fields.get("reversed_cost_id") in period_cost_ids:
+                source_ids.add(correction["id"])
             superseded_cost_ids.update(
                 value for value in (
                     fields.get("original_cost_id"), fields.get("reversed_cost_id"),
@@ -339,6 +342,10 @@ class ProfitabilityService:
                 "completeness": result.completeness.value,
                 "missing_components": ",".join(result.missing),
                 "currency": result.currency, "period": period, "actor_sub": actor_sub,
+                "revenue_complete": completeness.revenue,
+                "cloud_cost_complete": completeness.cloud_cost,
+                "labour_complete": completeness.labour,
+                "other_direct_cost_complete": completeness.other_direct_cost,
             },
             "_entity_type": "evidence",
         }
