@@ -226,7 +226,7 @@ def handle_cost_route(
                 session_factory=lambda **kwargs: boto3.Session(**kwargs),
             )
             adapter = CostExplorerAdapter(
-                build_cost_explorer_client(session), max_pages=1, max_records=5000,
+                build_cost_explorer_client(session), max_pages=1, max_records=300,
             )
             service = CostExplorerSyncService(
                 adapter=adapter, repository=repository,
