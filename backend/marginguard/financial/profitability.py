@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
-from decimal import Context, Decimal, localcontext
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from marginguard.financial.engine import CALC_VERSION, Completeness, MarginInput, compute_labour_cost, compute_margin
@@ -86,7 +86,7 @@ class ProfitabilityService:
             raise TypeError(f"{field} must be a decimal string in canonical records")
         try:
             amount = D(value)
-        except Exception as exc:
+        except InvalidOperation as exc:
             raise ValueError(f"{field} must be a valid decimal string") from exc
         if not amount.is_finite():
             raise ValueError(f"{field} must be finite")
