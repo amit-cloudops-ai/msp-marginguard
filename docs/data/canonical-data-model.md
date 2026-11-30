@@ -6,7 +6,7 @@
 
 ## 1. Purpose and boundaries
 
-This model is the canonical internal representation for customer, contract, cost, labour, ticket, SLA and evidence data. CSV files, AWS Cost Explorer responses and future PSA/RMM/CRM integrations are adapters into these records; they must not leak provider-specific field names into business logic.
+This model is the canonical internal representation for customer, contract, recognized revenue, cost, labour, ticket, SLA and evidence data. CSV files, AWS Cost Explorer responses and future PSA/RMM/CRM integrations are adapters into these records; they must not leak provider-specific field names into business logic.
 
 The canonical model is tenant-scoped. Every record has a tenant ID, a stable internal ID, timestamps and source provenance. Tenant identity is derived from the authenticated principal on the server. A client-supplied `tenant_id` is never trusted as an authorization boundary.
 
