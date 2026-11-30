@@ -83,8 +83,10 @@ def _month(period: str, offset: int) -> str:
     return f"{index // 12:04d}-{index % 12 + 1:02d}"
 
 
-def _id(rule: str, tenant: str, customer: str, period: str, sources: list[str], metric: str) -> str:
-    raw = json.dumps([rule, tenant, customer, period, sorted(sources), metric], separators=(",", ":"))
+def _id(rule: str, tenant: str, customer: str, period: str, sources: list[str],
+        metric: str, signature: dict[str, Any]) -> str:
+    raw = json.dumps([rule, tenant, customer, period, sorted(sources), metric, signature],
+        sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
@@ -94,7 +96,11 @@ def _finding(*, tenant: str, customer: str, period: str, rule: str, severity: st
              calculation: dict[str, str], ratio: Decimal | None = None) -> Finding:
     delta = current - baseline if current is not None and baseline is not None else None
     return Finding(
-        finding_id=_id(rule, tenant, customer, period, list(sources), metric),
+        finding_id=_id(rule, tenant, customer, period, list(sources), metric, {
+            "severity":severity,"current":str(current) if current is not None else None,
+            "baseline":str(baseline) if baseline is not None else None,
+            "ratio":str(ratio) if ratio is not None else None,"calculation":calculation,
+        }),
         tenant_id=tenant, customer_id=customer, period=period, rule_id=rule,
         severity=severity, title=title, summary=summary, metric=metric,
         current_value=str(current) if current is not None else None,
