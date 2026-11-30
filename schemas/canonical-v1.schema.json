@@ -134,7 +134,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_code",
             "legal_name",
@@ -195,7 +194,8 @@
               "type": "string",
               "maxLength": 2000
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -206,7 +206,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "contract_number",
@@ -260,7 +259,8 @@
               "$ref": "#/$defs/currency"
             },
             "recurring_revenue": {
-              "$ref": "#/$defs/decimal"
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
             },
             "revenue_period": {
               "enum": [
@@ -333,7 +333,8 @@
               "minimum": 0,
               "maximum": 365
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -344,7 +345,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "period",
@@ -456,7 +456,96 @@
               },
               "uniqueItems": true
             }
-          }
+          },
+          "unevaluatedProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "customer"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "allocation_method": {
+                    "enum": [
+                      "direct",
+                      "manual"
+                    ]
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "shared"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "type": "null"
+                  },
+                  "allocation_method": {
+                    "enum": [
+                      "equal_share",
+                      "usage_weighted",
+                      "revenue_weighted",
+                      "manual"
+                    ]
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "allocation_scope": {
+                    "const": "unallocated"
+                  }
+                },
+                "required": [
+                  "allocation_scope"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "customer_id": {
+                    "type": "null"
+                  },
+                  "allocation_method": {
+                    "const": "unallocated"
+                  }
+                },
+                "required": [
+                  "customer_id",
+                  "allocation_method"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -467,7 +556,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "worker_ref",
@@ -555,7 +643,8 @@
               "type": "string",
               "maxLength": 512
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -566,7 +655,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "ticket_number",
@@ -674,7 +762,8 @@
               "type": "string",
               "maxLength": 256
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -685,7 +774,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "contract_id",
@@ -696,7 +784,8 @@
             "measurement_window",
             "business_calendar",
             "timezone",
-            "effective_from"
+            "effective_from",
+            "comparison"
           ],
           "properties": {
             "customer_id": {
@@ -771,7 +860,8 @@
                 "maxLength": 256
               }
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -782,7 +872,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "customer_id",
             "policy_id",
@@ -853,7 +942,8 @@
               },
               "uniqueItems": true
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     },
@@ -864,7 +954,6 @@
         },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "evidence_type",
             "subject_type",
@@ -973,7 +1062,8 @@
                 "audit"
               ]
             }
-          }
+          },
+          "unevaluatedProperties": false
         }
       ]
     }
