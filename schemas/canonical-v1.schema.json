@@ -367,6 +367,16 @@
             "description": { "type": "string", "minLength": 1, "maxLength": 512 },
             "invoice_reference": { "type": "string", "maxLength": 128 }
           }
+        },
+        {
+          "if": {
+            "properties": { "revenue_type": { "const": "adjustment" } },
+            "required": ["revenue_type"]
+          },
+          "then": {},
+          "else": {
+            "properties": { "amount": { "$ref": "#/$defs/positiveDecimal" } }
+          }
         }
       ],
       "unevaluatedProperties": false
