@@ -19,7 +19,7 @@ def test_recommendation_requires_tenant_evidence_and_human_decision_is_immutable
     now=[datetime(2026,11,30,tzinfo=UTC)]
     centre=ActionCentre(repo,lambda:now[0])
     action=centre.create(tenant_id="t1",customer_id="c1",period="2026-11",title="Review cloud spend",
-        description="Review service usage",evidence_ids=["ev1"],estimated_impact={"gross_profit":"5000"},
+        description="Review service usage",evidence_ids=["ev1"],estimated_impact={"currency":"INR","gross_profit_delta":"5000"},
         confidence="medium",limitations=["Estimate"],owner="operator",actor_sub="user-1")
     assert action["status"]=="PENDING"
     now[0]+=timedelta(seconds=1)
