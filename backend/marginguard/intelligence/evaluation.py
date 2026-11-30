@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from jsonschema import Draft202012Validator
+
 from marginguard.intelligence.investigation import OUTPUT_SCHEMA
 
 
