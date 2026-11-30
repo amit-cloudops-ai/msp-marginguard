@@ -84,7 +84,10 @@ class ProfitabilityService:
         value = record.get(field)
         if not isinstance(value, str):
             raise ValueError(f"{field} must be a decimal string in canonical records")
-        amount = D(value)
+        try:
+            amount = D(value)
+        except Exception as exc:
+            raise ValueError(f"{field} must be a valid decimal string") from exc
         if not amount.is_finite():
             raise ValueError(f"{field} must be finite")
         return amount
@@ -139,6 +142,8 @@ class ProfitabilityService:
                 revenue_missing = True
                 continue
             if contract.get("revenue_period") in {"one_time", "variable"}:
+                if self._amount(contract, "recurring_revenue") != 0:
+                    revenue_missing = True
                 continue
             try:
                 monthly = self._month_revenue(contract, first, last, days)
@@ -158,6 +163,12 @@ class ProfitabilityService:
             if row.get("currency") != currency:
                 revenue_missing = True
                 continue
+            contract_id = row.get("contract_id")
+            if contract_id:
+                referenced_contract = self._repository.get(tenant_id, "contract", contract_id)
+                if referenced_contract is None or referenced_contract.get("customer_id") != customer_id:
+                    revenue_missing = True
+                    continue
             revenue_values.append(self._amount(row, "amount"))
         with localcontext(Context(prec=34)):
             revenue = sum(revenue_values, D(0))
