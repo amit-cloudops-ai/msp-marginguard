@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 D = Decimal
@@ -47,7 +47,12 @@ class CostCorrectionService:
             raise ValueError("original cost does not exist in this tenant")
         if original.get("allocation_scope") not in {"customer", "shared", "unallocated"}:
             raise ValueError("original cost has an unsupported allocation scope")
-        amount = D(replacement_amount)
+        if not isinstance(replacement_amount, str):
+            raise ValueError("replacement_amount must be a decimal string")
+        try:
+            amount = D(replacement_amount)
+        except InvalidOperation as exc:
+            raise ValueError("replacement_amount must be a valid decimal string") from exc
         if not amount.is_finite():
             raise ValueError("replacement amount must be finite")
         reversal_id = _stable("costrev", original_cost_id, correction_id)
@@ -142,7 +147,10 @@ class SharedCostAllocationService:
         if source is None or source.get("allocation_scope") != "shared":
             raise ValueError("source must be an existing shared cost in this tenant")
         amount = D(source["amount"])
-        parsed = {key: D(value) for key, value in weights.items()}
+        try:
+            parsed = {key: D(value) for key, value in weights.items()}
+        except (InvalidOperation, TypeError) as exc:
+            raise ValueError("allocation values must be decimal strings") from exc
         if any(not value.is_finite() or value < 0 for value in parsed.values()):
             raise ValueError("allocation inputs must be finite and non-negative")
         if allocation_method == "manual" and sum(parsed.values(), D(0)) != amount:
