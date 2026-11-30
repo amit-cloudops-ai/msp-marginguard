@@ -32,3 +32,14 @@ def test_simulator_rejects_negative_resulting_cost_or_revenue():
     with pytest.raises(ValueError):
         MarginRecoverySimulator().simulate(currency="INR",revenue="100",cloud_cost="10",
             labour_cost="10",other_direct_cost="0",scenario=RecoveryScenario(contract_repricing=D(-200)))
+
+
+def test_simulator_preserves_cost_credits_and_rejects_percent_savings_on_net_credit():
+    result=MarginRecoverySimulator().simulate(currency="INR",revenue="100",cloud_cost="-20",
+        labour_cost="10",other_direct_cost="-5",scenario=RecoveryScenario())
+    assert result.baseline_direct_costs=="-15"
+    assert result.baseline_gross_profit=="115"
+    with pytest.raises(ValueError,match="credits"):
+        MarginRecoverySimulator().simulate(currency="INR",revenue="100",cloud_cost="-20",
+            labour_cost="10",other_direct_cost="-5",
+            scenario=RecoveryScenario(cloud_cost_reduction_pct=D(10)))
