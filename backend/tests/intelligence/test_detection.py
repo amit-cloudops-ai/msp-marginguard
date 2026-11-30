@@ -10,7 +10,7 @@ def row(entity, rid, **fields):
 
 def populated():
     repo=InMemoryRepository()
-    records=[]
+    records=[row("customer","c1",billing_currency="INR")]
     for month,amount,hours,count in [("2026-09","100","10",2),("2026-10","100","10",2),("2026-11","160","16",4)]:
         records.append(row("cost",f"aws-{month}",period=month,amount=amount,currency="INR",
             cost_category="aws_compute",allocation_scope="customer",allocation_method="direct",customer_id="c1",
@@ -49,7 +49,7 @@ def test_detector_emits_all_seven_required_rule_families_with_evidence():
 
 def test_detector_does_not_create_spike_alert_without_enough_baseline_periods():
     repo=InMemoryRepository()
-    repo.put_many_atomic("t1",[row("cost","one",period="2026-11",amount="900",currency="INR",
+    repo.put_many_atomic("t1",[row("customer","c1",billing_currency="INR"),row("cost","one",period="2026-11",amount="900",currency="INR",
         cost_category="aws_compute",allocation_scope="customer",allocation_method="direct",customer_id="c1",
         occurred_at="2026-11-01T00:00:00Z",description="AWS")])
     findings=MarginDeteriorationDetector(repo).detect(tenant_id="t1",customer_id="c1",period="2026-11")
