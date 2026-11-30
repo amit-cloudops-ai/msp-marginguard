@@ -70,8 +70,10 @@ class MarginRecoverySimulator:
         repricing = _d(scenario.contract_repricing, "contract_repricing")
         tier_delta = _d(scenario.service_tier_revenue_delta, "service_tier_revenue_delta")
         allocation_delta = _d(scenario.shared_cost_reallocation_delta, "shared_cost_reallocation_delta")
-        if min(cloud, labour, other) < 0:
-            raise ValueError("baseline direct cost components cannot be negative; model credits separately")
+        if labour < 0:
+            raise ValueError("baseline labour cost cannot be negative")
+        if cloud < 0 and _d(scenario.cloud_cost_reduction_pct, "cloud_cost_reduction_pct") != 0:
+            raise ValueError("cloud savings percentage requires a non-negative net cloud-cost baseline; separate credits first")
         if rev < 0:
             raise ValueError("baseline revenue cannot be negative")
         with localcontext(Context(prec=34)):
@@ -81,8 +83,8 @@ class MarginRecoverySimulator:
             scenario_cloud = cloud * (D(1) - cloud_pct / D(100))
             scenario_labour = labour * (D(1) - labour_pct / D(100))
             scenario_cost = scenario_cloud + scenario_labour + other + allocation_delta
-            if scenario_rev < 0 or scenario_cost < 0:
-                raise ValueError("scenario cannot produce negative revenue or direct costs")
+            if scenario_rev < 0:
+                raise ValueError("scenario cannot produce negative revenue; signed cost credits remain valid")
             gp = scenario_rev - scenario_cost
             base_margin = None if rev == 0 else base_gp / rev * D(100)
             margin = None if scenario_rev == 0 else gp / scenario_rev * D(100)
