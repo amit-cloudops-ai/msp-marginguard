@@ -1,0 +1,176 @@
+"""Authenticated Cost Explorer account-link and synchronization HTTP routes."""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import boto3
+
+from marginguard.api.errors import AuthorizationError, RequestError
+from marginguard.financial.ledger import CostCorrectionService
+from marginguard.ingestion.repository import DynamoDbRepository
+from marginguard.integrations.aws_account_connections import (
+    AccountConnectionError,
+    DynamoDbAccountConnectionStore,
+    assume_cost_explorer_role,
+    build_connection_record,
+)
+from marginguard.integrations.cost_explorer import (
+    CostExplorerAdapter,
+    CostExplorerSyncConflict,
+    CostExplorerSyncService,
+    CostExplorerUnavailable,
+    S3CostCache,
+    build_cost_explorer_client,
+)
+
+LOGGER = logging.getLogger(__name__)
+_ACCOUNT_RE = re.compile(r"^[0-9]{12}$")
+
+
+def _response(status: int, payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "statusCode": status,
+        "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+        },
+        "body": json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
+    }
+
+
+def _json_body(event: dict[str, Any], maximum: int = 16_384) -> dict[str, Any]:
+    body = event.get("body")
+    if not isinstance(body, str) or len(body.encode("utf-8")) > maximum:
+        raise RequestError("a valid JSON request body is required")
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise RequestError("request body must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise RequestError("request body must be a JSON object")
+    return payload
+
+
+def handle_cost_route(
+    event: dict[str, Any], *, tenant_id: str, actor_sub: str,
+    table: Any, s3: Any, membership_resolver: Any,
+) -> dict[str, Any] | None:
+    """Return a response for supported Cost Explorer routes; None for other paths."""
+    path = event.get("rawPath") or ""
+    method = (event.get("requestContext", {}).get("http", {}).get("method")
+              or event.get("httpMethod") or "").upper()
+    store = DynamoDbAccountConnectionStore(table)
+    repository = DynamoDbRepository(table)
+    now = datetime.now(UTC)
+
+    if method == "PUT" and path.startswith("/v1/aws/accounts/"):
+        account_id = (event.get("pathParameters") or {}).get("accountId", "")
+        if not _ACCOUNT_RE.fullmatch(account_id):
+            raise RequestError("accountId must be a 12-digit AWS account ID")
+        if membership_resolver.role_for(actor_sub, tenant_id) != "tenant_admin":
+            raise AuthorizationError("tenant_admin role is required to connect an AWS account")
+        payload = _json_body(event)
+        if set(payload) != {"role_arn", "external_id"}:
+            raise RequestError("body must contain only role_arn and external_id")
+        try:
+            record = build_connection_record(
+                tenant_id=tenant_id, account_id=account_id,
+                role_arn=payload["role_arn"], external_id=payload["external_id"],
+                actor_sub=actor_sub, now=now,
+            )
+            # Verify role trust and account identity now. This makes no Cost Explorer
+            # request and does not create or mutate resources in the linked account.
+            assume_cost_explorer_role(
+                record,
+                sts_client=boto3.client("sts"),
+                session_factory=lambda **kwargs: boto3.Session(**kwargs),
+            )
+            store.put(tenant_id, record)
+        except AccountConnectionError as exc:
+            raise RequestError(str(exc)) from exc
+        LOGGER.info(json.dumps({
+            "event": "aws_account_connected", "tenant_id": tenant_id,
+            "actor_sub": actor_sub, "account_id": account_id,
+        }))
+        return _response(201, {
+            "status": "connected", "account_id": account_id,
+            "role_arn": record["role_arn"], "created_at": record["created_at"],
+            "note": "Cost Explorer access is verified only when a sync is run.",
+        })
+
+    if method == "POST" and path == "/v1/aws/cost-sync":
+        payload = _json_body(event)
+        if set(payload) - {"start", "end", "force_refresh"} or not {"start", "end"}.issubset(payload):
+            raise RequestError("body requires start and end; only force_refresh is optional")
+        if not isinstance(payload.get("force_refresh", False), bool):
+            raise RequestError("force_refresh must be boolean")
+        connections = store.list(tenant_id)
+        if not connections:
+            raise RequestError("connect at least one AWS account before synchronizing costs")
+        results: list[dict[str, Any]] = []
+        for connection in connections:
+            account_id = connection["account_id"]
+            try:
+                session = assume_cost_explorer_role(
+                    connection,
+                    sts_client=boto3.client("sts"),
+                    session_factory=lambda **kwargs: boto3.Session(**kwargs),
+                )
+                adapter = CostExplorerAdapter(build_cost_explorer_client(session))
+                service = CostExplorerSyncService(
+                    adapter=adapter, repository=repository,
+                    cache=S3CostCache(s3, __import__("os").environ["UPLOAD_BUCKET_NAME"]),
+                )
+                result = service.sync(
+                    tenant_id=tenant_id, start=payload["start"], end=payload["end"],
+                    linked_account_ids=(account_id,),
+                    force_refresh=payload.get("force_refresh", False),
+                )
+                store.update_status(tenant_id, account_id, {
+                    "last_sync_status": "SUCCEEDED",
+                    "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                    "last_sync_error_code": None,
+                })
+                results.append({"account_id": account_id, "status": "succeeded", **result})
+            except CostExplorerSyncConflict as exc:
+                store.update_status(tenant_id, account_id, {
+                    "last_sync_status": "CORRECTION_REQUIRED",
+                    "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                    "last_sync_error_code": "cost_correction_required",
+                })
+                results.append({"account_id": account_id, "status": "correction_required",
+                                "error": "existing cost data changed; audited correction is required"})
+                LOGGER.warning(json.dumps({"event": "cost_sync_conflict", "tenant_id": tenant_id,
+                                            "account_id": account_id, "actor_sub": actor_sub}))
+            except Exception as exc:
+                code = "account_connection_error" if isinstance(exc, AccountConnectionError) else (
+                    "cost_explorer_unavailable" if isinstance(exc, CostExplorerUnavailable) else "sync_failed"
+                )
+                try:
+                    store.update_status(tenant_id, account_id, {
+                        "last_sync_status": "FAILED",
+                        "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                        "last_sync_error_code": code,
+                    })
+                except AccountConnectionError:
+                    pass
+                results.append({"account_id": account_id, "status": "failed", "error": code})
+                LOGGER.error(json.dumps({"event": "cost_sync_failed", "tenant_id": tenant_id,
+                                         "account_id": account_id, "actor_sub": actor_sub,
+                                         "error_type": type(exc).__name__}))
+        succeeded = sum(item["status"] == "succeeded" for item in results)
+        failed = len(results) - succeeded
+        status = "succeeded" if failed == 0 else "partial"
+        return _response(200 if failed == 0 else 207, {
+            "status": status, "tenant_id": tenant_id,
+            "start": payload["start"], "end_exclusive": payload["end"],
+            "accounts_total": len(results), "accounts_succeeded": succeeded,
+            "accounts_failed": failed, "results": results,
+        })
+
+    return None
