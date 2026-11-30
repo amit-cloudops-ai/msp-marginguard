@@ -39,6 +39,8 @@ def build_cost_explorer_client(session: Any | None = None) -> Any:
             read_timeout=20,
         ),
     )
+
+
 _ACCOUNT_RE = re.compile(r"^[0-9]{12}$")
 
 
@@ -69,7 +71,7 @@ class InMemoryCostCache:
     def __init__(self) -> None:
         self._items: dict[str, tuple[datetime, list[dict[str, Any]]]] = {}
 
-    def get(self, key: str, now: datetime) -> list[dict[str, Any]] | None:
+    def get(self, key: str, now: datetime, *, tenant_id: str | None = None) -> list[dict[str, Any]] | None:
         item = self._items.get(key)
         if item is None:
             return None
@@ -79,7 +81,7 @@ class InMemoryCostCache:
             return None
         return [dict(row) for row in value]
 
-    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime) -> None:
+    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime, *, tenant_id: str | None = None) -> None:
         self._items[key] = (expires_at, [dict(row) for row in value])
 
 
