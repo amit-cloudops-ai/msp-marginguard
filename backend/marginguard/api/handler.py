@@ -101,7 +101,7 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
         required = {"entity_type", "source_system", "source_id_column", "field_mapping"}
         if not required.issubset(profile) or not isinstance(profile["field_mapping"], dict):
             raise RuntimeError(f"import profile {key} is incomplete")
-        if profile["entity_type"] not in {"customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"}:
+        if profile["entity_type"] not in {"customer", "contract", "revenue", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"}:
             raise RuntimeError(f"import profile {key} has an unsupported entity type")
         if not profile["source_system"] or not profile["source_id_column"] or not profile["field_mapping"]:
             raise RuntimeError(f"import profile {key} has empty source mapping fields")
