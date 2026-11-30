@@ -33,7 +33,7 @@ def payload():
     return {"summary":"Costs cannot be fully compared because revenue is missing.",
         "overall_confidence":"low","missing_data_warnings":["Revenue import is incomplete."],
         "findings":[{"title":"Incomplete margin data","explanation":"The revenue source is incomplete.",
-            "severity":"medium","confidence":"low","evidence_ids":["ev1"],"limitations":["No revenue records"]}]}
+            "severity":"medium","confidence":"low","evidence_ids":["ev1"],"limitations":["No revenue records"],"related_rule_ids":[]}]}
 
 
 def test_tools_bind_tenant_and_period_server_side_and_bound_calls():
