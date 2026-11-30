@@ -33,7 +33,7 @@ def payload():
     return {"summary":"Costs cannot be fully compared because revenue is missing.",
         "overall_confidence":"low","missing_data_warnings":["Revenue import is incomplete."],
         "findings":[{"title":"Incomplete margin data","explanation":"The revenue source is incomplete.",
-            "severity":"medium","confidence":"low","evidence_ids":["ev1"],"limitations":["No revenue records"],"related_rule_ids":[]}]}
+            "severity":"medium","confidence":"low","evidence_ids":["ev1"],"limitations":["No revenue records"],"related_rule_ids":["AWS_COST_SPIKE"]}]}
 
 
 def test_tools_bind_tenant_and_period_server_side_and_bound_calls():
@@ -83,3 +83,34 @@ def test_strands_adapter_uses_bounded_read_only_tools_and_validates_output(monke
 def test_output_schema_disallows_unexpected_fields():
     bad={**payload(),"tenant_id":"attacker"}
     assert list(__import__("jsonschema").Draft202012Validator(OUTPUT_SCHEMA).iter_errors(bad))
+
+
+def test_evaluation_requires_expected_rule_coverage():
+    with pytest.raises(EvaluationFailure,match="expected detector rules"):
+        evaluate_investigation(payload(),allowed_evidence_ids={"ev1"},expected_rules={"LABOUR_HOURS_SPIKE"})
+
+
+def test_evaluation_rejects_high_confidence_with_unresolved_missing_data():
+    bad={**payload(),"findings":[],"overall_confidence":"high"}
+    with pytest.raises(EvaluationFailure,match="high confidence"):
+        evaluate_investigation(bad,allowed_evidence_ids={"ev1"})
+
+
+def test_strands_adapter_rejects_agent_invented_evidence(monkeypatch):
+    tool_module=ModuleType("strands")
+    tool_module.tool=lambda fn: fn
+    bad=payload()
+    bad["findings"][0]["evidence_ids"]=["fabricated"]
+    class FakeAgent:
+        def __init__(self,**kwargs): self.tools=kwargs["tools"]
+        def __call__(self,prompt):
+            self.tools[0]()
+            return SimpleNamespace(message={"content":[{"text":json.dumps(bad)}]})
+    tool_module.Agent=FakeAgent
+    model_module=ModuleType("strands.models")
+    model_module.BedrockModel=lambda **kwargs: SimpleNamespace(config=kwargs)
+    monkeypatch.setitem(sys.modules,"strands",tool_module)
+    monkeypatch.setitem(sys.modules,"strands.models",model_module)
+    tools=ReadOnlyInvestigationTools(Repo(),Profit(),InvestigationContext("tenant-a","c1","2026-11","u1"),SimpleNamespace())
+    with pytest.raises(InvestigationError,match="evidence IDs"):
+        StrandsMarginInvestigator(model_id="test-model",region_name="ap-south-1").investigate(tools)
