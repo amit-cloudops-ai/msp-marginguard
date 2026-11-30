@@ -13,7 +13,12 @@ from marginguard.financial.profitability import PeriodCompleteness, Profitabilit
 from marginguard.ingestion.errors import RepositoryError
 from marginguard.intelligence.actions import ActionCentre, ActionError
 from marginguard.intelligence.detection import DetectionError, MarginDeteriorationDetector
-from marginguard.intelligence.investigation import InvestigationContext, InvestigationError, ReadOnlyInvestigationTools, StrandsMarginInvestigator
+from marginguard.intelligence.investigation import (
+    InvestigationContext,
+    InvestigationError,
+    ReadOnlyInvestigationTools,
+    StrandsMarginInvestigator,
+)
 from marginguard.intelligence.simulator import MarginRecoverySimulator, RecoveryScenario
 
 
