@@ -1,0 +1,313 @@
+"""Read-only AWS Cost Explorer ingestion into canonical tenant cost records.
+
+This module never creates or modifies AWS resources. The caller supplies an
+already-authorized Cost Explorer client and tenant-scoped repository.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any, Protocol
+
+from marginguard.ingestion.errors import RepositoryError
+
+SOURCE_SYSTEM = "aws_cost_explorer"
+COST_METRIC = "UnblendedCost"
+MAX_RANGE_DAYS = 400
+MAX_PAGES = 100
+MAX_RECORDS = 10_000
+WRITE_BATCH_SIZE = 33
+_ACCOUNT_RE = re.compile(r"^[0-9]{12}$")
+
+
+class CostExplorerError(Exception):
+    """Base error for Cost Explorer synchronization."""
+
+
+class CostExplorerUnavailable(CostExplorerError):
+    """The upstream Cost Explorer API failed or returned malformed data."""
+
+
+class CostExplorerLimitExceeded(CostExplorerError):
+    """A configured request/page/record safety ceiling was reached."""
+
+
+class CostExplorerSyncConflict(CostExplorerError):
+    """Previously imported source data changed and needs an explicit correction."""
+
+
+class CostCache(Protocol):
+    def get(self, key: str, now: datetime) -> list[dict[str, Any]] | None: ...
+    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime) -> None: ...
+
+
+class InMemoryCostCache:
+    """Small deterministic cache for tests and single-process development only."""
+
+    def __init__(self) -> None:
+        self._items: dict[str, tuple[datetime, list[dict[str, Any]]]] = {}
+
+    def get(self, key: str, now: datetime) -> list[dict[str, Any]] | None:
+        item = self._items.get(key)
+        if item is None:
+            return None
+        expires_at, value = item
+        if now >= expires_at:
+            self._items.pop(key, None)
+            return None
+        return [dict(row) for row in value]
+
+    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime) -> None:
+        self._items[key] = (expires_at, [dict(row) for row in value])
+
+
+def _iso_day(value: date | str, field: str) -> str:
+    if isinstance(value, datetime):
+        raise ValueError(f"{field} must be a date, not datetime")
+    try:
+        parsed = value if isinstance(value, date) else date.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must use YYYY-MM-DD") from exc
+    return parsed.isoformat()
+
+
+def _category(service: str, amount: Decimal) -> str:
+    if amount < 0:
+        return "credit"
+    value = service.casefold()
+    if any(term in value for term in ("bedrock", "sagemaker", "artificial intelligence")):
+        return "aws_ai_inference"
+    if any(term in value for term in ("database", "rds", "dynamodb", "redshift", "elasticache")):
+        return "aws_database"
+    if any(term in value for term for term in ("s3", "ebs", "storage", "backup")):
+        return "aws_storage"
+    if any(term in value for term in ("data transfer", "cloudfront", "nat gateway", "network")):
+        return "aws_network"
+    return "aws_compute"
+
+
+def _decimal_amount(value: Any) -> Decimal:
+    if not isinstance(value, str):
+        raise CostExplorerUnavailable("Cost Explorer amount must be a decimal string")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as exc:
+        raise CostExplorerUnavailable("Cost Explorer returned an invalid amount") from exc
+    if not amount.is_finite():
+        raise CostExplorerUnavailable("Cost Explorer returned a non-finite amount")
+    return amount
+
+
+def _stable_id(value: str, prefix: str = "ce") -> str:
+    return f"{prefix}_{hashlib.sha256(value.encode('utf-8')).hexdigest()[:40]}"
+
+
+class CostExplorerAdapter:
+    """Paginated, account-scoped Cost Explorer reader; no customer allocation."""
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        supported_currencies: frozenset[str] = frozenset({"INR", "USD", "EUR", "GBP"}),
+        max_pages: int = MAX_PAGES,
+        max_records: int = MAX_RECORDS,
+    ) -> None:
+        self._client = client
+        self._currencies = supported_currencies
+        self._max_pages = max_pages
+        self._max_records = max_records
+
+    def fetch(
+        self,
+        *,
+        start: date | str,
+        end: date | str,
+        linked_account_ids: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        start_day, end_day = _iso_day(start, "start"), _iso_day(end, "end")
+        start_date, end_date = date.fromisoformat(start_day), date.fromisoformat(end_day)
+        span = (end_date - start_date).days
+        if span <= 0 or span > MAX_RANGE_DAYS:
+            raise ValueError(f"date range must be 1 to {MAX_RANGE_DAYS} days; end is exclusive")
+        accounts = tuple(sorted(set(linked_account_ids)))
+        if not accounts or any(not _ACCOUNT_RE.fullmatch(account) for account in accounts):
+            raise ValueError("one or more valid 12-digit linked AWS account IDs are required")
+
+        base_request: dict[str, Any] = {
+            "TimePeriod": {"Start": start_day, "End": end_day},
+            "Granularity": "DAILY",
+            "Metrics": [COST_METRIC],
+            "GroupBy": [
+                {"Type": "DIMENSION", "Key": "LINKED_ACCOUNT"},
+                {"Type": "DIMENSION", "Key": "SERVICE"},
+            ],
+            "Filter": {"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": list(accounts)}},
+        }
+        rows: list[dict[str, Any]] = []
+        token: str | None = None
+        pages = 0
+        try:
+            while True:
+                request = dict(base_request)
+                if token:
+                    request["NextPageToken"] = token
+                response = self._client.get_cost_and_usage(**request)
+                pages += 1
+                if pages > self._max_pages:
+                    raise CostExplorerLimitExceeded("Cost Explorer pagination exceeded configured page limit")
+                results = response.get("ResultsByTime")
+                if not isinstance(results, list):
+                    raise CostExplorerUnavailable("Cost Explorer response is missing ResultsByTime")
+                for period in results:
+                    interval = period.get("TimePeriod") or {}
+                    day = _iso_day(interval.get("Start", ""), "result start")
+                    if not (start_day <= day < end_day):
+                        raise CostExplorerUnavailable("Cost Explorer returned a date outside the requested range")
+                    for group in period.get("Groups") or []:
+                        keys = group.get("Keys") or []
+                        if len(keys) != 2 or not keys[0] or not keys[1]:
+                            raise CostExplorerUnavailable("Cost Explorer returned an invalid account/service group")
+                        account_id, service = keys
+                        if account_id not in accounts:
+                            raise CostExplorerUnavailable("Cost Explorer returned an account outside the allowlist")
+                        metric = (group.get("Metrics") or {}).get(COST_METRIC) or {}
+                        amount = _decimal_amount(metric.get("Amount"))
+                        currency = metric.get("Unit")
+                        if currency not in self._currencies:
+                            raise CostExplorerUnavailable(f"unsupported Cost Explorer currency: {currency!r}")
+                        identity = "|".join((day, account_id, service, currency, COST_METRIC))
+                        rows.append({
+                            "day": day,
+                            "account_id": account_id,
+                            "service": service,
+                            "amount": format(amount, "f"),
+                            "currency": currency,
+                            "estimated": bool(period.get("Estimated", False)),
+                            "source_record_id": _stable_id(identity),
+                        })
+                        if len(rows) > self._max_records:
+                            raise CostExplorerLimitExceeded("Cost Explorer result exceeded configured record limit")
+                token = response.get("NextPageToken")
+                if not token:
+                    break
+        except CostExplorerError:
+            raise
+        except Exception as exc:
+            raise CostExplorerUnavailable("Cost Explorer request failed; no partial result was returned") from exc
+        return rows
+
+
+class CostExplorerSyncService:
+    """Fetch, cache and persist tenant-scoped, explicitly unallocated AWS cost lines."""
+
+    def __init__(
+        self,
+        *,
+        adapter: CostExplorerAdapter,
+        repository: Any,
+        cache: CostCache,
+        clock: Callable[[], datetime] | None = None,
+        cache_ttl: timedelta = timedelta(hours=6),
+    ) -> None:
+        if cache_ttl <= timedelta(0):
+            raise ValueError("cache_ttl must be positive")
+        self._adapter = adapter
+        self._repository = repository
+        self._cache = cache
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._cache_ttl = cache_ttl
+
+    @staticmethod
+    def _cache_key(tenant_id: str, start: str, end: str, accounts: tuple[str, ...]) -> str:
+        raw = json.dumps([tenant_id, start, end, list(accounts), COST_METRIC], separators=(",", ":"))
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def sync(
+        self,
+        *,
+        tenant_id: str,
+        start: date | str,
+        end: date | str,
+        linked_account_ids: tuple[str, ...],
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        if not tenant_id or len(tenant_id) > 128:
+            raise ValueError("tenant_id must come from authenticated server context")
+        start_day, end_day = _iso_day(start, "start"), _iso_day(end, "end")
+        accounts = tuple(sorted(set(linked_account_ids)))
+        now = self._clock()
+        if now.tzinfo is None:
+            raise ValueError("clock must return an offset-aware datetime")
+        now_utc = now.astimezone(UTC)
+        cache_key = self._cache_key(tenant_id, start_day, end_day, accounts)
+        rows = None if force_refresh else self._cache.get(cache_key, now_utc)
+        cache_hit = rows is not None
+        if rows is None:
+            rows = self._adapter.fetch(start=start_day, end=end_day, linked_account_ids=accounts)
+
+        records: list[dict[str, Any]] = []
+        for row in rows:
+            amount = _decimal_amount(row["amount"])
+            day = date.fromisoformat(row["day"])
+            timestamp = datetime.combine(day, datetime.min.time(), UTC).isoformat().replace("+00:00", "Z")
+            record_id = row["source_record_id"]
+            records.append({
+                "schema_version": "1.0",
+                "tenant_id": tenant_id,
+                "id": record_id,
+                "created_at": now_utc.isoformat().replace("+00:00", "Z"),
+                "updated_at": now_utc.isoformat().replace("+00:00", "Z"),
+                "source": {
+                    "system": SOURCE_SYSTEM,
+                    "record_id": record_id,
+                    "retrieved_at": now_utc.isoformat().replace("+00:00", "Z"),
+                },
+                "customer_id": None,
+                "period": day.strftime("%Y-%m"),
+                "occurred_at": timestamp,
+                "cost_category": _category(row["service"], amount),
+                "amount": format(amount, "f"),
+                "currency": row["currency"],
+                "allocation_scope": "unallocated",
+                "allocation_method": "unallocated",
+                "aws_account_id": row["account_id"],
+                "aws_service": row["service"],
+                "description": f"AWS Cost Explorer {COST_METRIC}: {row['service']} ({'estimated' if row['estimated'] else 'reported'})",
+                "_entity_type": "cost",
+            })
+
+        inserted = duplicates = 0
+        try:
+            for offset in range(0, len(records), WRITE_BATCH_SIZE):
+                result = self._repository.put_many_atomic(tenant_id, records[offset:offset + WRITE_BATCH_SIZE])
+                inserted += result["inserted"]
+                duplicates += result["duplicates"]
+        except RepositoryError as exc:
+            raise CostExplorerSyncConflict(
+                "cost persistence failed or an existing source line changed; "
+                "no automatic financial overwrite was attempted"
+            ) from exc
+        except Exception as exc:
+            raise CostExplorerSyncConflict("cost persistence failed; retry is safe for unchanged source lines") from exc
+
+        if not cache_hit:
+            self._cache.put(cache_key, rows, now_utc + self._cache_ttl)
+        return {
+            "tenant_id": tenant_id,
+            "start": start_day,
+            "end_exclusive": end_day,
+            "metric": COST_METRIC,
+            "granularity": "DAILY",
+            "cache_hit": cache_hit,
+            "rows_received": len(rows),
+            "inserted": inserted,
+            "duplicates": duplicates,
+            "unallocated": len(records),
+            "currencies": sorted({row["currency"] for row in rows}),
+            "estimated_days": sorted({row["day"] for row in rows if row["estimated"]}),
+        }
