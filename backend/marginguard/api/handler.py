@@ -86,6 +86,15 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
         required = {"entity_type", "source_system", "source_id_column", "field_mapping"}
         if not required.issubset(profile) or not isinstance(profile["field_mapping"], dict):
             raise RuntimeError(f"import profile {key} is incomplete")
+        if profile["entity_type"] not in {"customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"}:
+            raise RuntimeError(f"import profile {key} has an unsupported entity type")
+        if not profile["source_system"] or not profile["source_id_column"] or not profile["field_mapping"]:
+            raise RuntimeError(f"import profile {key} has empty source mapping fields")
+        if any(not isinstance(k, str) or not isinstance(v, str) for k, v in profile["field_mapping"].items()):
+            raise RuntimeError(f"import profile {key} field mappings must be strings")
+        currencies = profile.get("supported_currencies", ["INR"])
+        if not isinstance(currencies, list) or not currencies or any(not isinstance(c, str) or not re.fullmatch(r"[A-Z]{3}", c) for c in currencies):
+            raise RuntimeError(f"import profile {key} has an invalid currency allowlist")
     return profiles
 
 
@@ -126,7 +135,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         payload = _body_bytes(event)
         repository = DynamoDbRepository(table)
         archive = S3RawUploadArchive(s3, os.environ["UPLOAD_BUCKET_NAME"])
-        schema_path = Path(__file__).resolve().parents[3] / "schemas" / "canonical-v1.schema.json"
+        schema_path = Path(__file__).resolve().parents[1] / "data" / "canonical-v1.schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         ingestor = CsvIngestor(schema=schema, repository=repository, archive=archive)
         spec = CsvImportSpec(
