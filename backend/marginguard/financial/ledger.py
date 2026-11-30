@@ -1,0 +1,163 @@
+"""Append-only, auditable cost correction and shared-cost allocation services."""
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+D = Decimal
+
+
+def _stable(prefix: str, *parts: str) -> str:
+    raw = "|".join(parts)
+    return f"{prefix}_{hashlib.sha256(raw.encode()).hexdigest()[:40]}"
+
+
+def _now(clock: Any = None) -> str:
+    value = (clock or (lambda: datetime.now(UTC)))()
+    if value.tzinfo is None:
+        raise ValueError("clock must return an offset-aware datetime")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class CostCorrectionService:
+    """Correct a changed cost by appending reversal + replacement + evidence.
+
+    The original record is never updated/deleted. The three records are committed
+    atomically through the repository's transaction boundary.
+    """
+
+    def __init__(self, repository: Any, clock: Any = None) -> None:
+        self._repository = repository
+        self._clock = clock
+
+    def correct(
+        self, *, tenant_id: str, original_cost_id: str, replacement_amount: str,
+        reason: str, actor_sub: str, correction_id: str,
+    ) -> dict[str, str]:
+        if not all(isinstance(v, str) and v.strip() for v in (
+            tenant_id, original_cost_id, reason, actor_sub, correction_id
+        )):
+            raise ValueError("tenant, source cost, reason, actor and correction ID are required")
+        if len(reason) > 800 or len(correction_id) > 128:
+            raise ValueError("correction reason or ID exceeds its limit")
+        original = self._repository.get(tenant_id, "cost", original_cost_id)
+        if original is None:
+            raise ValueError("original cost does not exist in this tenant")
+        if original.get("allocation_scope") != "customer" or not original.get("customer_id"):
+            raise ValueError("only customer-attributed cost lines can be corrected in v1")
+        amount = D(replacement_amount)
+        if not amount.is_finite():
+            raise ValueError("replacement amount must be finite")
+        old_amount = D(original["amount"])
+        if amount == old_amount:
+            raise ValueError("replacement amount is unchanged")
+        now = _now(self._clock)
+        reversal_id = _stable("costrev", original_cost_id, correction_id)
+        replacement_id = _stable("costfix", original_cost_id, correction_id)
+        evidence_id = _stable("evidence", original_cost_id, correction_id)
+        common = {
+            "schema_version": "1.0", "tenant_id": tenant_id,
+            "created_at": now, "updated_at": now,
+            "customer_id": original["customer_id"], "period": original["period"],
+            "occurred_at": original["occurred_at"], "cost_category": original["cost_category"],
+            "currency": original["currency"], "allocation_scope": "customer",
+            "allocation_method": "manual", "allocation_version": f"correction:{correction_id}",
+            "cost_basis": original.get("cost_basis", "UnblendedCost"),
+            "description": f"Audited correction {correction_id}: {reason}",
+        }
+        def cost_record(record_id: str, amount_value: Decimal, source_record_id: str, label: str) -> dict[str, Any]:
+            return {
+                **common, "id": record_id, "amount": format(amount_value, "f"),
+                "source": {"system": "margin_guard_cost_correction", "record_id": source_record_id, "retrieved_at": now},
+                "external_refs": [{"system": "margin_guard_original_cost", "id": original_cost_id}],
+                "description": f"{label} for {original_cost_id}; correction {correction_id}: {reason}",
+                "_entity_type": "cost",
+            }
+        reversal = cost_record(reversal_id, -old_amount, f"{correction_id}:reversal", "Reversal")
+        replacement = cost_record(replacement_id, amount, f"{correction_id}:replacement", "Replacement")
+        evidence = {
+            "schema_version": "1.0", "tenant_id": tenant_id, "id": evidence_id,
+            "created_at": now, "updated_at": now,
+            "source": {"system": "margin_guard_cost_correction", "record_id": correction_id, "retrieved_at": now},
+            "evidence_type": "calculation", "subject_type": "cost", "subject_id": replacement_id,
+            "observed_at": now, "captured_at": now, "source_system": "margin_guard_cost_correction",
+            "source_record_id": correction_id, "integrity_status": "verified", "visibility": "tenant",
+            "summary": f"Actor {actor_sub} corrected cost {original_cost_id} from {old_amount} to {amount}. Reason: {reason}",
+            "extracted_fields": {
+                "original_cost_id": original_cost_id, "reversal_cost_id": reversal_id,
+                "replacement_cost_id": replacement_id, "old_amount": format(old_amount, "f"),
+                "new_amount": format(amount, "f"), "actor_sub": actor_sub,
+            },
+            "_entity_type": "evidence",
+        }
+        result = self._repository.put_many_atomic(tenant_id, [reversal, replacement, evidence])
+        return {
+            "correction_id": correction_id, "reversal_cost_id": reversal_id,
+            "replacement_cost_id": replacement_id, "evidence_id": evidence_id,
+            "status": "applied" if result["inserted"] == 3 else "already_applied",
+        }
+
+
+class SharedCostAllocationService:
+    """Materialize explicit, immutable allocations for a shared cost record."""
+
+    def __init__(self, repository: Any, clock: Any = None) -> None:
+        self._repository = repository
+        self._clock = clock
+
+    def allocate(
+        self, *, tenant_id: str, shared_cost_id: str, allocation_version: str,
+        weights: dict[str, str], actor_sub: str,
+    ) -> dict[str, Any]:
+        if not weights or not allocation_version or not actor_sub:
+            raise ValueError("allocation version, actor and customer weights are required")
+        source = self._repository.get(tenant_id, "cost", shared_cost_id)
+        if source is None or source.get("allocation_scope") != "shared":
+            raise ValueError("source must be an existing shared cost in this tenant")
+        amount = D(source["amount"])
+        parsed = {key: D(value) for key, value in weights.items()}
+        if any(not value.is_finite() or value < 0 for value in parsed.values()):
+            raise ValueError("allocation weights must be finite and non-negative")
+        if sum(parsed.values(), D(0)) <= 0:
+            raise ValueError("allocation weights must have a positive total")
+        customers = {row["id"] for row in self._repository.list(tenant_id, "customer")}
+        if not set(parsed).issubset(customers):
+            raise ValueError("every allocation recipient must be a customer in this tenant")
+        now = _now(self._clock)
+        total_weight = sum(parsed.values(), D(0))
+        ordered = sorted(parsed.items())
+        allocated = D(0)
+        records = []
+        for index, (customer_id, weight) in enumerate(ordered):
+            share = amount - allocated if index == len(ordered) - 1 else amount * weight / total_weight
+            allocated += share
+            record_id = _stable("alloc", shared_cost_id, allocation_version, customer_id)
+            records.append({
+                "schema_version": "1.0", "tenant_id": tenant_id, "id": record_id,
+                "created_at": now, "updated_at": now,
+                "source": {
+                    "system": "margin_guard_cost_allocation",
+                    "record_id": f"{shared_cost_id}:{allocation_version}:{customer_id}",
+                    "retrieved_at": now,
+                },
+                "customer_id": customer_id, "period": source["period"],
+                "occurred_at": source["occurred_at"], "cost_category": source["cost_category"],
+                "amount": format(share, "f"), "currency": source["currency"],
+                "allocation_scope": "customer", "allocation_method": "manual",
+                "allocation_version": allocation_version,
+                "cost_basis": source.get("cost_basis", "UnblendedCost"),
+                "description": f"Allocated from shared cost {shared_cost_id} using approved weights; version {allocation_version}; actor {actor_sub}",
+                "external_refs": [{"system": "margin_guard_shared_cost", "id": shared_cost_id}],
+                "_entity_type": "cost",
+            })
+        if len(records) > 33:
+            raise ValueError("allocation exceeds atomic transaction limit of 33 customers")
+        result = self._repository.put_many_atomic(tenant_id, records)
+        return {
+            "shared_cost_id": shared_cost_id, "allocation_version": allocation_version,
+            "records": len(records), "inserted": result["inserted"],
+            "duplicates": result["duplicates"], "allocated_amount": format(allocated, "f"),
+            "currency": source["currency"],
+        }
