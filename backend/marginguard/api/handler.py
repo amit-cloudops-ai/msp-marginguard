@@ -1,0 +1,165 @@
+"""AWS HTTP API v2 Lambda handler for authenticated CSV ingestion.
+
+API Gateway's JWT authorizer verifies token signature, issuer, expiry and app-client
+identity. This handler additionally enforces Cognito access-token use and resolves
+the tenant exclusively through a server-side membership record.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import logging
+import os
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import boto3
+
+from marginguard.api.errors import (
+    ApiError, AuthenticationError, AuthorizationError, RequestError, UnsupportedMediaType,
+)
+from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter
+from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
+from marginguard.ingestion.archive import S3RawUploadArchive
+from marginguard.ingestion.errors import CsvFormatError, IdempotencyConflict, RepositoryError
+
+LOGGER = logging.getLogger()
+LOGGER.setLevel(os.getenv("LOG_LEVEL", "INFO"))
+MAX_BODY_BYTES = 1_000_000
+PROFILE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+
+
+def _json_response(status: int, payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "statusCode": status,
+        "headers": {"content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff"},
+        "body": json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
+    }
+
+
+def _header(event: dict[str, Any], name: str) -> str | None:
+    headers = event.get("headers") or {}
+    return next((str(v) for k, v in headers.items() if k.lower() == name.lower()), None)
+
+
+def _claims(event: dict[str, Any]) -> dict[str, Any]:
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    claims = ((authorizer.get("jwt") or {}).get("claims") or {})
+    if not claims.get("sub") or claims.get("token_use") != "access":
+        raise AuthenticationError("a valid Cognito access token is required")
+    allowed_clients = set(filter(None, os.getenv("COGNITO_CLIENT_IDS", "").split(",")))
+    if not allowed_clients or claims.get("client_id") not in allowed_clients:
+        raise AuthenticationError("token was issued to an unapproved application client")
+    return claims
+
+
+def _body_bytes(event: dict[str, Any]) -> bytes:
+    body = event.get("body")
+    if not isinstance(body, str):
+        raise RequestError("CSV request body is required")
+    if event.get("isBase64Encoded"):
+        try:
+            raw = base64.b64decode(body, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise RequestError("request body is not valid base64") from exc
+    else:
+        raw = body.encode("utf-8")
+    if not raw or len(raw) > MAX_BODY_BYTES:
+        raise RequestError("CSV upload must be between 1 byte and 1 MB")
+    return raw
+
+
+def _load_profiles() -> dict[str, dict[str, Any]]:
+    try:
+        profiles = json.loads(os.environ["IMPORT_PROFILES_JSON"])
+    except (KeyError, json.JSONDecodeError) as exc:
+        raise RuntimeError("IMPORT_PROFILES_JSON is missing or invalid") from exc
+    if not isinstance(profiles, dict):
+        raise RuntimeError("IMPORT_PROFILES_JSON must be an object")
+    for key, profile in profiles.items():
+        if not PROFILE_ID.fullmatch(key) or not isinstance(profile, dict):
+            raise RuntimeError("import profile configuration is invalid")
+        required = {"entity_type", "source_system", "source_id_column", "field_mapping"}
+        if not required.issubset(profile) or not isinstance(profile["field_mapping"], dict):
+            raise RuntimeError(f"import profile {key} is incomplete")
+    return profiles
+
+
+def _dependencies() -> tuple[Any, Any, Any, Any, Any]:
+    region = os.environ["AWS_REGION"]
+    dynamodb = boto3.resource("dynamodb", region_name=region)
+    table = dynamodb.Table(os.environ["DATA_TABLE_NAME"])
+    s3 = boto3.client("s3", region_name=region)
+    resolver = DynamoDbMembershipResolver(table)
+    limiter = DynamoDbRateLimiter(table, int(os.getenv("TENANT_REQUESTS_PER_MINUTE", "10")), time.time)
+    return table, s3, resolver, limiter, dynamodb
+
+
+def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    request_id = getattr(context, "aws_request_id", None) or str(uuid.uuid4())
+    tenant_id = None
+    actor = None
+    batch_id = None
+    try:
+        claims = _claims(event)
+        actor = claims["sub"]
+        requested_tenant = _header(event, "x-tenant-id")
+        table, s3, resolver, limiter, _ = _dependencies()
+        tenant_id = resolver.resolve(actor, requested_tenant)
+        limiter.check(tenant_id)
+        if _header(event, "content-type").split(";", 1)[0].strip().lower() != "text/csv":
+            raise UnsupportedMediaType("content-type must be text/csv")
+        if _header(event, "content-encoding") not in (None, "identity"):
+            raise RequestError("compressed request bodies are not supported")
+        entity_type = ((event.get("pathParameters") or {}).get("entityType") or "").lower()
+        profile_id = _header(event, "x-import-profile") or ""
+        if not PROFILE_ID.fullmatch(profile_id):
+            raise RequestError("a valid X-Import-Profile is required")
+        profile = _load_profiles().get(profile_id)
+        if not profile or profile["entity_type"] != entity_type:
+            raise RequestError("import profile is not configured for this entity type")
+        payload = _body_bytes(event)
+        repository = DynamoDbRepository(table)
+        archive = S3RawUploadArchive(s3, os.environ["UPLOAD_BUCKET_NAME"])
+        schema_path = Path(__file__).resolve().parents[3] / "schemas" / "canonical-v1.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        ingestor = CsvIngestor(schema=schema, repository=repository, archive=archive)
+        spec = CsvImportSpec(
+            entity_type=entity_type,
+            field_mapping=profile["field_mapping"],
+            source_system=profile["source_system"],
+            source_id_column=profile["source_id_column"],
+            tenant_id=tenant_id,
+            supported_currencies=frozenset(profile.get("supported_currencies", ["INR"])),
+        )
+        result = ingestor.import_csv(payload, spec)
+        batch_id = result.batch_id
+        status_code = 200 if result.status == "accepted" else 409 if result.status == "conflict" else 422
+        LOGGER.info(json.dumps({"event": "csv_import", "request_id": request_id, "tenant_id": tenant_id,
+                                "actor_sub": actor, "batch_id": batch_id, "entity_type": entity_type,
+                                "status": result.status, "rows_seen": result.rows_seen, "inserted": result.inserted,
+                                "duplicates": result.duplicates, "file_sha256": result.file_sha256}))
+        return _json_response(status_code, {
+            "request_id": request_id, "batch_id": batch_id, "entity_type": result.entity_type,
+            "status": result.status, "rows_seen": result.rows_seen, "inserted": result.inserted,
+            "duplicates": result.duplicates,
+            "errors": [{"row": e.row_number, "field": e.field, "message": e.message} for e in result.errors],
+        })
+    except ApiError as exc:
+        LOGGER.warning(json.dumps({"event": "api_rejected", "request_id": request_id, "tenant_id": tenant_id,
+                                   "actor_sub": actor, "code": exc.code}))
+        return _json_response(exc.status_code, {"request_id": request_id, "error": {"code": exc.code, "message": str(exc)}})
+    except CsvFormatError as exc:
+        return _json_response(422, {"request_id": request_id, "error": {"code": "invalid_csv", "message": str(exc)}})
+    except (IdempotencyConflict, RepositoryError) as exc:
+        LOGGER.error(json.dumps({"event": "import_persistence_error", "request_id": request_id, "tenant_id": tenant_id,
+                                 "actor_sub": actor, "batch_id": batch_id, "error_type": type(exc).__name__}))
+        return _json_response(409, {"request_id": request_id, "error": {"code": "import_conflict", "message": str(exc)}})
+    except Exception:
+        LOGGER.exception(json.dumps({"event": "api_internal_error", "request_id": request_id, "tenant_id": tenant_id,
+                                     "actor_sub": actor, "batch_id": batch_id}))
+        return _json_response(500, {"request_id": request_id, "error": {"code": "internal_error", "message": "request could not be completed"}})
