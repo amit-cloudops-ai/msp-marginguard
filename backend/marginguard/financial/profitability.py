@@ -138,6 +138,8 @@ class ProfitabilityService:
             if contract.get("currency") != currency:
                 revenue_missing = True
                 continue
+            if contract.get("revenue_period") in {"one_time", "variable"}:
+                continue
             try:
                 monthly = self._month_revenue(contract, first, last, days)
                 revenue_values.append(monthly)
@@ -147,6 +149,16 @@ class ProfitabilityService:
                         contract_values.append(self._amount(contract, "recurring_revenue") / divisor)
             except (ValueError, KeyError):
                 revenue_missing = True
+        revenue_rows = [
+            row for row in self._repository.list(tenant_id, "revenue")
+            if row.get("customer_id") == customer_id and row.get("period") == period
+        ]
+        for row in revenue_rows:
+            source_ids.add(row["id"])
+            if row.get("currency") != currency:
+                revenue_missing = True
+                continue
+            revenue_values.append(self._amount(row, "amount"))
         with localcontext(Context(prec=34)):
             revenue = sum(revenue_values, D(0))
             contract_value = sum(contract_values, D(0))
