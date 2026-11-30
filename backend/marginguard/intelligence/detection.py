@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from calendar import monthrange
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -140,7 +141,16 @@ class MarginDeteriorationDetector:
         customer_tickets = [r for r in tickets if r.get("customer_id") == customer_id and
                             str(r.get("created_at_source", ""))[:7] in [period, *months]]
         customer_sla = [r for r in sla if r.get("customer_id") == customer_id and r.get("period") in [period, *months]]
-        customer_contracts = [r for r in contracts if r.get("customer_id") == customer_id and r.get("status") in {"active", "paused"}]
+        period_start = date.fromisoformat(period + "-01")
+        period_end = date(period_start.year,period_start.month,monthrange(period_start.year,period_start.month)[1])
+        customer_contracts = []
+        for contract in contracts:
+            if contract.get("customer_id") != customer_id or contract.get("status") != "active":
+                continue
+            service_start = date.fromisoformat(contract["service_start"])
+            service_end = date.fromisoformat(contract["service_end"]) if contract.get("service_end") else date.max
+            if service_start <= period_end and service_end >= period_start:
+                customer_contracts.append(contract)
         findings: list[Finding] = []
 
         def monthly_sum(rows: list[dict[str, Any]], month: str, field: str, predicate=lambda r: True) -> tuple[Decimal, set[str]]:
@@ -249,7 +259,11 @@ class MarginDeteriorationDetector:
                 continue
             amount = _decimal(contract["included_hours_per_period"])
             period_type = contract.get("included_hours_period", "monthly")
-            included += amount / {"monthly": D(1), "quarterly": D(3), "annual": D(12)}[period_type]
+            monthly_allowance = amount / {"monthly": D(1), "quarterly": D(3), "annual": D(12)}[period_type]
+            service_start = max(period_start,date.fromisoformat(contract["service_start"]))
+            service_end = min(period_end,date.fromisoformat(contract["service_end"]) if contract.get("service_end") else period_end)
+            active_days = D((service_end-service_start).days+1)
+            included += monthly_allowance * active_days / D((period_end-period_start).days+1)
         if included > 0 and hours_current > included:
             findings.append(_finding(tenant=tenant_id, customer=customer_id, period=period,
                 rule="CONTRACT_WORKLOAD_MISMATCH", severity="high" if hours_current >= included * D("1.5") else "medium",
