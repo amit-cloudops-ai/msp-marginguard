@@ -10,5 +10,6 @@ Accepted decisions:
 - [ADR-0007 Canonical tenant-scoped domain schemas](ADR-0007-canonical-domain-schemas.md)
 - [ADR-0008 CSV ingestion and tenant-scoped persistence](ADR-0008-csv-ingestion-and-tenant-persistence.md)
 - [ADR-0009 Read-only AWS Cost Explorer ingestion](ADR-0009-cost-explorer-ingestion.md)
+- [ADR-0010 Phase A financial platform and cross-account integration](ADR-0010-phase-a-financial-platform.md)
 
 ADR-0005 supersedes ADR-0004's early-deployment timing. ADR-0004 remains in the history as the original rationale for proving deployability, not as the current deployment instruction.
