@@ -196,6 +196,11 @@ class ProfitabilityService:
             for row in period_costs
         )
         all_costs = [row for row in period_costs if row.get("currency") == currency]
+        source_ids.update(
+            row["id"] for row in period_costs
+            if row.get("currency") != currency
+            and (row.get("customer_id") == customer_id or row.get("allocation_scope") in {"shared", "unallocated"})
+        )
         evidence_rows = self._repository.list(tenant_id, "evidence")
         correction_rows = [
             row for row in evidence_rows
@@ -375,6 +380,8 @@ class ProfitabilityService:
                 "gross_margin_pct": str(result.gross_margin_pct) if result.gross_margin_pct is not None else None,
                 "completeness": result.completeness.value,
                 "missing_components": ",".join(result.missing),
+                "allocation_methods": ",".join(result.allocation_methods),
+                "source_record_ids_json": json.dumps(list(result.source_record_ids), separators=(",", ":")),
                 "currency": result.currency, "period": period, "actor_sub": actor_sub,
                 "revenue_complete": completeness.revenue,
                 "cloud_cost_complete": completeness.cloud_cost,
