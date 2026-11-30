@@ -14,7 +14,13 @@ from datetime import UTC, date, datetime
 from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 
-from marginguard.financial.engine import CALC_VERSION, Completeness, MarginInput, compute_labour_cost, compute_margin
+from marginguard.financial.engine import (
+    CALC_VERSION,
+    Completeness,
+    MarginInput,
+    compute_labour_cost,
+    compute_margin,
+)
 
 D = Decimal
 CLOUD_CATEGORIES = frozenset({
@@ -141,6 +147,9 @@ class ProfitabilityService:
             if contract.get("currency") != currency:
                 revenue_missing = True
                 continue
+            if contract.get("status") in {"expired", "terminated"} and not contract.get("service_end"):
+                revenue_missing = True
+                continue
             if contract.get("revenue_period") in {"one_time", "variable"}:
                 if self._amount(contract, "recurring_revenue") != 0:
                     revenue_missing = True
@@ -193,6 +202,7 @@ class ProfitabilityService:
             if row.get("source_system") == "margin_guard_cost_correction"
             and row.get("extracted_fields", {}).get("original_cost_id")
         ]
+        period_cost_ids = {row["id"] for row in period_costs}
         allocation_evidence = [
             row for row in evidence_rows
             if row.get("source_system") == "margin_guard_cost_allocation"
@@ -200,7 +210,6 @@ class ProfitabilityService:
         ]
         source_ids.update(row["id"] for row in allocation_evidence)
         superseded_cost_ids: set[str] = set()
-        period_cost_ids = {row["id"] for row in period_costs}
         for correction in correction_rows:
             fields = correction.get("extracted_fields", {})
             if fields.get("original_cost_id") in period_cost_ids or fields.get("reversed_cost_id") in period_cost_ids:
