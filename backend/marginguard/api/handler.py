@@ -20,7 +20,7 @@ from typing import Any
 import boto3
 
 from marginguard.api.errors import (
-    ApiError, AuthenticationError, AuthorizationError, RequestError, UnsupportedMediaType,
+    ApiError, AuthenticationError, AuthorizationError, RequestError, ServiceUnavailable, UnsupportedMediaType,
 )
 from marginguard.api.security import DynamoDbMembershipResolver, DynamoDbRateLimiter
 from marginguard.ingestion import CsvImportSpec, CsvIngestor, DynamoDbRepository
@@ -165,10 +165,12 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _json_response(exc.status_code, {"request_id": request_id, "error": {"code": exc.code, "message": str(exc)}})
     except CsvFormatError as exc:
         return _json_response(422, {"request_id": request_id, "error": {"code": "invalid_csv", "message": str(exc)}})
-    except (IdempotencyConflict, RepositoryError) as exc:
+    except IdempotencyConflict as exc:
+        return _json_response(409, {"request_id": request_id, "error": {"code": "import_conflict", "message": str(exc)}})
+    except RepositoryError as exc:
         LOGGER.error(json.dumps({"event": "import_persistence_error", "request_id": request_id, "tenant_id": tenant_id,
                                  "actor_sub": actor, "batch_id": batch_id, "error_type": type(exc).__name__}))
-        return _json_response(409, {"request_id": request_id, "error": {"code": "import_conflict", "message": str(exc)}})
+        return _json_response(503, {"request_id": request_id, "error": {"code": "persistence_unavailable", "message": "import persistence is temporarily unavailable"}})
     except Exception:
         LOGGER.exception(json.dumps({"event": "api_internal_error", "request_id": request_id, "tenant_id": tenant_id,
                                      "actor_sub": actor, "batch_id": batch_id}))
