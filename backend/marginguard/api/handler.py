@@ -20,6 +20,7 @@ from typing import Any
 import boto3
 
 from marginguard.api.cost_routes import handle_cost_route
+from marginguard.api.intelligence_routes import handle_intelligence_route
 from marginguard.api.errors import (
     ApiError,
     AuthenticationError,
@@ -139,6 +140,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         table, s3, resolver, limiter, _ = _dependencies()
         tenant_id = resolver.resolve(actor, requested_tenant)
         limiter.check(tenant_id)
+        intelligence_response = handle_intelligence_route(
+            event, tenant_id=tenant_id, actor_sub=actor, table=table, resolver=resolver,
+        )
+        if intelligence_response is not None:
+            return intelligence_response
         cost_response = handle_cost_route(
             event, tenant_id=tenant_id, actor_sub=actor,
             table=table, s3=s3, membership_resolver=resolver,
