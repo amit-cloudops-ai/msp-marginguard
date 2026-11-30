@@ -348,3 +348,47 @@ def test_s3_archive_uses_tenant_scoped_key_and_server_side_encryption():
     assert client.request["SSEKMSKeyId"] == "kms-key-arn"
     assert "ACL" not in client.request
     assert client.request["Metadata"]["sha256"] == digest
+
+
+@pytest.mark.parametrize(
+    "entity_type",
+    ["customer", "contract", "cost", "labour", "ticket", "sla_policy", "sla_measurement", "evidence"],
+)
+def test_all_canonical_entity_types_accept_schema_valid_csv(entity_type):
+    import csv
+    import io
+
+    example = EXAMPLES[entity_type]
+    envelope_fields = {"schema_version", "tenant_id", "id", "created_at", "updated_at", "source"}
+    field_mapping = {field_name: field_name for field_name in example if field_name not in envelope_fields}
+    headers = ["source_id", *field_mapping]
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=headers)
+    writer.writeheader()
+    row = {"source_id": example["source"]["record_id"]}
+    for field_name in field_mapping:
+        value = example[field_name]
+        row[field_name] = "" if value is None else json.dumps(value) if isinstance(value, (dict, list)) else str(value)
+    writer.writerow(row)
+
+    references = {
+        "customer": EXAMPLES["customer"],
+        "contract": EXAMPLES["contract"],
+        "ticket": EXAMPLES["ticket"],
+        "sla_policy": EXAMPLES["sla_policy"],
+        "cost": EXAMPLES["cost"],
+    }
+    ingestor, repository = make_ingestor(
+        reference_validator=lambda tenant, kind, record_id, field: references[kind]
+    )
+    spec = CsvImportSpec(
+        entity_type=entity_type,
+        field_mapping=field_mapping,
+        source_system="synthetic_fixture",
+        source_id_column="source_id",
+        tenant_id="tenant_demo",
+    )
+    result = ingestor.import_csv(output.getvalue().encode("utf-8"), spec)
+    assert result.status == "accepted", result.errors
+    assert result.inserted == 1
+    assert len(repository._records) == 1
