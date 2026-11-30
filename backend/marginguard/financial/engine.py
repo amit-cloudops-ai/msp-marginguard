@@ -6,14 +6,18 @@ Missing components remain unknown (None), never silently zero.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Context, ROUND_HALF_UP, Decimal, localcontext
 from enum import Enum
 from typing import Final
 
-CALC_VERSION: Final = 1
+CALC_VERSION: Final = 2
+CALC_PRECISION: Final = 34
+SUPPORTED_CURRENCIES: Final = frozenset({"INR", "USD", "EUR", "GBP"})
 _CURRENCY_RE: Final = re.compile(r"^[A-Z]{3}$")
 _PERIOD_RE: Final = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -50,6 +54,7 @@ class MarginResult:
     missing: tuple[str, ...] = field(default_factory=tuple)
     sources: tuple[str, ...] = ()
     calc_version: int = CALC_VERSION
+    input_fingerprint: str = ""
 
 
 def round_for_presentation(value: Decimal, places: int = 2) -> Decimal:
@@ -86,6 +91,8 @@ def _validate_input(inp: MarginInput) -> None:
 
     if not isinstance(inp.currency, str) or not _CURRENCY_RE.fullmatch(inp.currency):
         raise ValueError("currency must be a three-letter uppercase currency code")
+    if inp.currency not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"currency {inp.currency!r} is not enabled for v1 reporting")
 
     for name in ("revenue", "cloud_cost", "labour_cost", "other_direct_cost"):
         value = getattr(inp, name)
@@ -113,17 +120,18 @@ def compute_labour_cost(entries: list[tuple[Decimal, Decimal]] | None) -> Decima
     if not isinstance(entries, list):
         raise TypeError("entries must be a list of (hours, rate) Decimal pairs or None")
 
-    total = Decimal(0)
-    for index, entry in enumerate(entries):
-        if not isinstance(entry, tuple) or len(entry) != 2:
-            raise TypeError(f"entry {index} must be a two-item tuple (hours, rate)")
-        hours, rate = entry
-        _require_decimal(hours, f"entries[{index}].hours")
-        _require_decimal(rate, f"entries[{index}].rate")
-        if hours < 0 or rate < 0:
-            raise ValueError("hours and rate must be non-negative")
-        total += hours * rate
-    return total
+    with localcontext(Context(prec=CALC_PRECISION)):
+        total = Decimal(0)
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, tuple) or len(entry) != 2:
+                raise TypeError(f"entry {index} must be a two-item tuple (hours, rate)")
+            hours, rate = entry
+            _require_decimal(hours, f"entries[{index}].hours")
+            _require_decimal(rate, f"entries[{index}].rate")
+            if hours < 0 or rate < 0:
+                raise ValueError("hours and rate must be non-negative")
+            total += hours * rate
+        return total
 
 
 def compute_margin(inp: MarginInput) -> MarginResult:
@@ -143,6 +151,15 @@ def compute_margin(inp: MarginInput) -> MarginResult:
         "other_direct_cost": inp.other_direct_cost,
     }
     missing = tuple(name for name, value in components.items() if value is None)
+    fingerprint_payload = {
+        "tenant_id": inp.tenant_id, "customer_id": inp.customer_id,
+        "period": inp.period, "currency": inp.currency,
+        "components": {key: (str(value) if value is not None else None) for key, value in components.items()},
+        "sources": sorted(inp.sources), "calc_version": CALC_VERSION,
+    }
+    input_fingerprint = hashlib.sha256(
+        json.dumps(fingerprint_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
     if missing:
         return MarginResult(
@@ -157,6 +174,7 @@ def compute_margin(inp: MarginInput) -> MarginResult:
             completeness=Completeness.INCOMPLETE,
             missing=missing,
             sources=inp.sources,
+            input_fingerprint=input_fingerprint,
         )
 
     # Narrowing after the missing-data guard; values are all finite Decimals here.
@@ -167,9 +185,10 @@ def compute_margin(inp: MarginInput) -> MarginResult:
     assert revenue is not None and cloud_cost is not None
     assert labour_cost is not None and other_cost is not None
 
-    direct_costs = cloud_cost + labour_cost + other_cost
-    gross_profit = revenue - direct_costs
-    gross_margin_pct = None if revenue == 0 else (gross_profit / revenue) * Decimal(100)
+    with localcontext(Context(prec=CALC_PRECISION)):
+        direct_costs = cloud_cost + labour_cost + other_cost
+        gross_profit = revenue - direct_costs
+        gross_margin_pct = None if revenue == 0 else (gross_profit / revenue) * Decimal(100)
 
     return MarginResult(
         tenant_id=inp.tenant_id,
@@ -183,4 +202,5 @@ def compute_margin(inp: MarginInput) -> MarginResult:
         completeness=Completeness.COMPLETE,
         missing=(),
         sources=inp.sources,
+        input_fingerprint=input_fingerprint,
     )
