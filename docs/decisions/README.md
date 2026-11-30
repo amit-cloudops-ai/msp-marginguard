@@ -1,3 +1,11 @@
-# ADRs
-One file per decision: Context, Decision, Alternatives, Consequences, Risks, Status. Number sequentially.
-Open: ADR-0005 Bedrock model/region, ADR-0006 Cost Explorer caching.
+# Architecture decision records
+
+Accepted decisions:
+- [ADR-0001 Product direction](ADR-0001-product-direction.md)
+- [ADR-0002 Single-agent architecture](ADR-0002-single-agent.md)
+- [ADR-0003 Deterministic financial calculations](ADR-0003-deterministic-money.md)
+- [ADR-0004 Deploy-early proposal (historical; timing superseded)](ADR-0004-deploy-early.md)
+- [ADR-0005 Deployment gate and AWS account compatibility](ADR-0005-deployment-gate-and-account-compatibility.md)
+- [ADR-0006 Region and Bedrock model selection process](ADR-0006-region-and-model-selection-process.md)
+
+ADR-0005 supersedes ADR-0004's early-deployment timing. ADR-0004 remains in the history as the original rationale for proving deployability, not as the current deployment instruction.
