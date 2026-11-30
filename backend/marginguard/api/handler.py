@@ -29,6 +29,8 @@ from marginguard.ingestion.errors import CsvFormatError, IdempotencyConflict, Re
 
 LOGGER = logging.getLogger()
 LOGGER.setLevel(os.getenv("LOG_LEVEL", "INFO"))
+_CACHED_DEPENDENCIES: tuple[Any, Any, Any, Any, Any] | None = None
+_CACHED_SCHEMA: dict[str, Any] | None = None
 MAX_BODY_BYTES = 1_000_000
 PROFILE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 
@@ -99,13 +101,17 @@ def _load_profiles() -> dict[str, dict[str, Any]]:
 
 
 def _dependencies() -> tuple[Any, Any, Any, Any, Any]:
+    global _CACHED_DEPENDENCIES
+    if _CACHED_DEPENDENCIES is not None:
+        return _CACHED_DEPENDENCIES
     region = os.environ["AWS_REGION"]
     dynamodb = boto3.resource("dynamodb", region_name=region)
     table = dynamodb.Table(os.environ["DATA_TABLE_NAME"])
     s3 = boto3.client("s3", region_name=region)
     resolver = DynamoDbMembershipResolver(table)
     limiter = DynamoDbRateLimiter(table, int(os.getenv("TENANT_REQUESTS_PER_MINUTE", "10")), time.time)
-    return table, s3, resolver, limiter, dynamodb
+    _CACHED_DEPENDENCIES = (table, s3, resolver, limiter, dynamodb)
+    return _CACHED_DEPENDENCIES
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -135,8 +141,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         payload = _body_bytes(event)
         repository = DynamoDbRepository(table)
         archive = S3RawUploadArchive(s3, os.environ["UPLOAD_BUCKET_NAME"])
-        schema_path = Path(__file__).resolve().parents[1] / "data" / "canonical-v1.schema.json"
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        global _CACHED_SCHEMA
+        if _CACHED_SCHEMA is None:
+            schema_path = Path(__file__).resolve().parents[1] / "data" / "canonical-v1.schema.json"
+            _CACHED_SCHEMA = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema = _CACHED_SCHEMA
         ingestor = CsvIngestor(schema=schema, repository=repository, archive=archive)
         spec = CsvImportSpec(
             entity_type=entity_type,
