@@ -119,7 +119,6 @@ class ProfitabilityService:
         if customer is None:
             raise ValueError("customer does not exist in this tenant")
         currency = customer["billing_currency"]
-
         contracts = [
             row for row in self._repository.list(tenant_id, "contract")
             if row.get("customer_id") == customer_id and row.get("status") != "draft"
@@ -134,87 +133,56 @@ class ProfitabilityService:
                 revenue_missing = True
                 continue
             try:
-                value = self._month_revenue(contract, first, last, days)
+                monthly = self._month_revenue(contract, first, last, days)
+                revenue += monthly
+                if contract.get("status") == "active" and contract.get("revenue_period") in {"monthly", "quarterly", "annual"}:
+                    divisor = {"monthly": D(1), "quarterly": D(3), "annual": D(12)}[contract["revenue_period"]]
+                    contract_value += self._amount(contract, "recurring_revenue") / divisor
             except (ValueError, KeyError):
                 revenue_missing = True
-                continue
-            revenue += value
-            if contract.get("status") == "active":
-                contract_value += self._amount(contract, "recurring_revenue")
 
-        costs = [
+        all_costs = [
             row for row in self._repository.list(tenant_id, "cost")
             if row.get("period") == period and row.get("currency") == currency
         ]
-        customer_costs = D(0)
+        allocated_from = {
+            ref["id"]
+            for row in all_costs
+            for ref in row.get("external_refs", [])
+            if ref.get("system") == "margin_guard_shared_cost"
+        }
+        unresolved_shared = any(
+            row.get("allocation_scope") in {"shared", "unallocated"}
+            and row["id"] not in allocated_from
+            for row in all_costs
+        )
         aws_direct = D(0)
         aws_allocated = D(0)
         other_cost = D(0)
+        cloud_total = D(0)
         allocation_methods: set[str] = set()
-        unallocated_exists = False
-        active_customers = [
-            row for row in self._repository.list(tenant_id, "customer")
-            if row.get("status") == "active" and row.get("billing_currency") == currency
-        ]
-        for cost in costs:
-            source_ids.add(cost["id"])
-            scope = cost.get("allocation_scope")
-            amount = self._amount(cost, "amount")
-            category = cost.get("cost_category")
-            attributed: Decimal | None = None
-            allocated = False
-            if scope == "customer" and cost.get("customer_id") == customer_id:
-                attributed = amount
-            elif scope == "shared":
-                method = cost.get("allocation_method")
-                allocation_methods.add(str(method))
-                if method == "equal_share" and active_customers:
-                    attributed = amount / D(len(active_customers))
-                    allocated = True
-                elif method == "revenue_weighted" and not revenue_missing:
-                    revenues: dict[str, Decimal] = {}
-                    for item in active_customers:
-                        service = ProfitabilityService(self._repository)
-                        candidate_contracts = [
-                            c for c in contracts if c.get("customer_id") == item["id"]
-                        ] if item["id"] == customer_id else [
-                            c for c in self._repository.list(tenant_id, "contract")
-                            if c.get("customer_id") == item["id"] and c.get("status") != "draft"
-                        ]
-                        try:
-                            revenues[item["id"]] = sum(
-                                (service._month_revenue(c, first, last, days) for c in candidate_contracts),
-                                D(0),
-                            )
-                        except (ValueError, KeyError):
-                            revenues[item["id"]] = D(0)
-                    total_revenue = sum(revenues.values(), D(0))
-                    if total_revenue > 0:
-                        attributed = amount * revenues.get(customer_id, D(0)) / total_revenue
-                        allocated = True
-                # usage_weighted/manual require explicit customer allocation
-                # records; they are never guessed by this service.
-            elif scope == "unallocated":
-                unallocated_exists = True
-            if attributed is None:
+        for cost in all_costs:
+            if cost.get("allocation_scope") != "customer" or cost.get("customer_id") != customer_id:
                 continue
-            customer_costs += attributed
-            if category in CLOUD_CATEGORIES:
-                if allocated:
-                    aws_allocated += attributed
+            source_ids.add(cost["id"])
+            amount = self._amount(cost, "amount")
+            is_aws = bool(cost.get("aws_account_id") or cost.get("aws_service") or cost.get("cost_basis"))
+            if cost.get("cost_category") in CLOUD_CATEGORIES or is_aws:
+                cloud_total += amount
+                if any(ref.get("system") == "margin_guard_shared_cost" for ref in cost.get("external_refs", [])):
+                    aws_allocated += amount
+                    allocation_methods.add(cost.get("allocation_method", "manual"))
                 else:
-                    aws_direct += attributed
-            elif category in OTHER_CATEGORIES:
-                other_cost += attributed
+                    aws_direct += amount
             else:
-                other_cost += attributed
+                other_cost += amount
 
         labour_rows = [
             row for row in self._repository.list(tenant_id, "labour")
             if row.get("customer_id") == customer_id and row.get("period") == period
         ]
         labour = D(0)
-        labour_missing = not completeness.labour or not labour_rows
+        labour_missing = not completeness.labour
         for entry in labour_rows:
             source_ids.add(entry["id"])
             if entry.get("currency") != currency:
@@ -223,35 +191,26 @@ class ProfitabilityService:
             if entry.get("approval_status") != APPROVED:
                 labour_missing = True
                 continue
-            hours, rate = self._amount(entry, "hours"), self._amount(entry, "hourly_rate")
-            labour += hours * rate
+            labour += self._amount(entry, "hours") * self._amount(entry, "hourly_rate")
 
         missing: list[str] = []
         if revenue_missing:
             missing.append("revenue")
-        if not completeness.cloud_cost or unallocated_exists:
+        if not completeness.cloud_cost or unresolved_shared:
             missing.append("cloud_cost")
         if labour_missing:
             missing.append("labour_cost")
-        if not completeness.other_direct_cost:
+        if not completeness.other_direct_cost or unresolved_shared:
             missing.append("other_direct_cost")
 
-        # Missing components remain None; verified empty components are zero.
-        cloud_value = customer_costs - other_cost if completeness.cloud_cost and not unallocated_exists else None
-        labour_value = labour if not labour_missing else None
-        other_value = other_cost if completeness.other_direct_cost else None
         revenue_value = revenue if not revenue_missing else None
-
+        cloud_value = cloud_total if completeness.cloud_cost and not unresolved_shared else None
+        labour_value = labour if not labour_missing else None
+        other_value = other_cost if completeness.other_direct_cost and not unresolved_shared else None
         margin = compute_margin(MarginInput(
-            tenant_id=tenant_id,
-            customer_id=customer_id,
-            period=period,
-            currency=currency,
-            revenue=revenue_value,
-            cloud_cost=cloud_value,
-            labour_cost=labour_value,
-            other_direct_cost=other_value,
-            sources=tuple(sorted(source_ids)),
+            tenant_id=tenant_id, customer_id=customer_id, period=period, currency=currency,
+            revenue=revenue_value, cloud_cost=cloud_value, labour_cost=labour_value,
+            other_direct_cost=other_value, sources=tuple(sorted(source_ids)),
         ))
         fingerprint_payload = {
             "tenant_id": tenant_id, "customer_id": customer_id, "period": period,
@@ -263,14 +222,14 @@ class ProfitabilityService:
         fingerprint = hashlib.sha256(json.dumps(fingerprint_payload, sort_keys=True).encode()).hexdigest()
         return CustomerProfitability(
             tenant_id=tenant_id, customer_id=customer_id, period=period, currency=currency,
-            contract_value=contract_value if completeness.revenue else None,
+            contract_value=contract_value if completeness.revenue and not revenue_missing else None,
             revenue=margin.revenue, aws_direct_cost=aws_direct if cloud_value is not None else None,
             aws_allocated_cost=aws_allocated if cloud_value is not None else None,
-            cloud_cost=cloud_value, labour_cost=margin.gross_profit * D(0) + labour_value if labour_value is not None and margin.gross_profit is not None else labour_value,
-            other_direct_cost=other_value, direct_costs=margin.direct_costs,
-            gross_profit=margin.gross_profit, gross_margin_pct=margin.gross_margin_pct,
-            cost_to_serve=margin.direct_costs, completeness=margin.completeness,
-            missing=tuple(missing), allocation_methods=tuple(sorted(allocation_methods)),
+            cloud_cost=cloud_value, labour_cost=labour_value, other_direct_cost=other_value,
+            direct_costs=margin.direct_costs, gross_profit=margin.gross_profit,
+            gross_margin_pct=margin.gross_margin_pct, cost_to_serve=margin.direct_costs,
+            completeness=margin.completeness, missing=tuple(missing),
+            allocation_methods=tuple(sorted(allocation_methods)),
             source_record_ids=tuple(sorted(source_ids)), calc_version=CALC_VERSION,
             input_fingerprint=fingerprint,
         )
