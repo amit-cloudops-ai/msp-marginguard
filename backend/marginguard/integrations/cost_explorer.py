@@ -59,8 +59,8 @@ class CostExplorerSyncConflict(CostExplorerError):
 
 
 class CostCache(Protocol):
-    def get(self, key: str, now: datetime) -> list[dict[str, Any]] | None: ...
-    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime) -> None: ...
+    def get(self, key: str, now: datetime, *, tenant_id: str | None = None) -> list[dict[str, Any]] | None: ...
+    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime, *, tenant_id: str | None = None) -> None: ...
 
 
 class InMemoryCostCache:
@@ -124,6 +124,63 @@ def _decimal_amount(value: Any) -> Decimal:
 
 def _stable_id(value: str, prefix: str = "ce") -> str:
     return f"{prefix}_{hashlib.sha256(value.encode('utf-8')).hexdigest()[:40]}"
+
+
+class S3CostCache:
+    """Tenant-prefixed persistent cache using the existing private S3 data bucket."""
+
+    def __init__(self, client: Any, bucket: str, prefix: str = "cost-explorer-cache") -> None:
+        if not bucket or not re.fullmatch(r"[A-Za-z0-9.-]{3,63}", bucket):
+            raise ValueError("a valid S3 bucket name is required")
+        self._client = client
+        self._bucket = bucket
+        self._prefix = prefix.strip("/")
+
+    def _key(self, tenant_id: str, key: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", tenant_id):
+            raise ValueError("invalid tenant identifier")
+        if not re.fullmatch(r"[a-f0-9]{64}", key):
+            raise ValueError("invalid cache key")
+        return f"tenants/{tenant_id}/{self._prefix}/{key}.json"
+
+    def get(self, key: str, now: datetime, *, tenant_id: str | None = None) -> list[dict[str, Any]] | None:
+        if tenant_id is None:
+            raise ValueError("tenant_id is required for persistent cache access")
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=self._key(tenant_id, key))
+            payload = json.loads(response["Body"].read().decode("utf-8"))
+        except Exception as exc:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+            if code in {"NoSuchKey", "NotFound", "404"}:
+                return None
+            raise CostExplorerUnavailable("persistent Cost Explorer cache read failed") from exc
+        if payload.get("version") != 1 or not isinstance(payload.get("rows"), list):
+            raise CostExplorerUnavailable("persistent Cost Explorer cache entry is malformed")
+        expires_at = datetime.fromisoformat(payload["expires_at"])
+        if expires_at.tzinfo is None:
+            raise CostExplorerUnavailable("persistent Cost Explorer cache expiry is invalid")
+        if now >= expires_at:
+            return None
+        return payload["rows"]
+
+    def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime, *, tenant_id: str | None = None) -> None:
+        if tenant_id is None:
+            raise ValueError("tenant_id is required for persistent cache access")
+        payload = json.dumps({
+            "version": 1,
+            "expires_at": expires_at.astimezone(UTC).isoformat(),
+            "rows": value,
+        }, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        try:
+            self._client.put_object(
+                Bucket=self._bucket,
+                Key=self._key(tenant_id, key),
+                Body=payload,
+                ContentType="application/json",
+                ServerSideEncryption="AES256",
+            )
+        except Exception as exc:
+            raise CostExplorerUnavailable("persistent Cost Explorer cache write failed") from exc
 
 
 class CostExplorerAdapter:
@@ -265,7 +322,7 @@ class CostExplorerSyncService:
             raise ValueError("clock must return an offset-aware datetime")
         now_utc = now.astimezone(UTC)
         cache_key = self._cache_key(tenant_id, start_day, end_day, accounts)
-        rows = None if force_refresh else self._cache.get(cache_key, now_utc)
+        rows = None if force_refresh else self._cache.get(cache_key, now_utc, tenant_id=tenant_id)
         cache_hit = rows is not None
         if rows is None:
             rows = self._adapter.fetch(start=start_day, end=end_day, linked_account_ids=accounts)
@@ -318,7 +375,7 @@ class CostExplorerSyncService:
             raise CostExplorerSyncConflict("cost persistence failed; retry is safe for unchanged source lines") from exc
 
         if not cache_hit:
-            self._cache.put(cache_key, rows, now_utc + self._cache_ttl)
+            self._cache.put(cache_key, rows, now_utc + self._cache_ttl, tenant_id=tenant_id)
         return {
             "tenant_id": tenant_id,
             "start": start_day,
