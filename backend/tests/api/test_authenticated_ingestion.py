@@ -162,6 +162,7 @@ def test_handler_imports_csv_with_server_profile_and_authenticated_tenant(monkey
     from marginguard.api import handler
 
     monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    monkeypatch.setenv("UPLOAD_BUCKET_NAME", "private-bucket")
     monkeypatch.setenv("IMPORT_PROFILES_JSON", json.dumps({
         "crm-customers": {
             "entity_type": "customer", "source_system": "crm", "source_id_column": "source_id",
@@ -231,6 +232,11 @@ def test_handler_returns_bad_request_for_invalid_base64(monkeypatch):
     from marginguard.api import handler
 
     monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    monkeypatch.setenv("IMPORT_PROFILES_JSON", json.dumps({"crm-customers": {
+        "entity_type": "customer", "source_system": "crm", "source_id_column": "source_id",
+        "field_mapping": {"customer_code": "customer_code"},
+    }}))
+    monkeypatch.setenv("UPLOAD_BUCKET_NAME", "private-bucket")
     table, s3 = FakeTable(), FakeS3()
     monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}}), NoopLimiter(), None))
     request = event("%%%", claims=valid_claims())
