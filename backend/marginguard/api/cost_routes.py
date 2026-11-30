@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -68,6 +69,37 @@ def handle_cost_route(
     repository = DynamoDbRepository(table)
     now = datetime.now(UTC)
 
+    if method == "GET" and path == "/v1/aws/accounts":
+        connections = store.list(tenant_id)
+        return _response(200, {
+            "accounts": [{
+                "account_id": item["account_id"], "role_arn": item["role_arn"],
+                "status": item["status"], "created_at": item["created_at"],
+                "last_sync_status": item.get("last_sync_status", "NEVER"),
+                "last_sync_at": item.get("last_sync_at"),
+                "last_sync_error_code": item.get("last_sync_error_code"),
+            } for item in connections],
+        })
+
+    if method == "POST" and path.startswith("/v1/costs/") and path.endswith("/corrections"):
+        if membership_resolver.role_for(actor_sub, tenant_id) != "tenant_admin":
+            raise AuthorizationError("tenant_admin role is required to correct financial records")
+        cost_id = (event.get("pathParameters") or {}).get("costId", "")
+        if not cost_id:
+            raise RequestError("costId is required")
+        payload = _json_body(event)
+        if set(payload) != {"replacement_amount", "reason", "correction_id"}:
+            raise RequestError("body must contain replacement_amount, reason and correction_id")
+        try:
+            result = CostCorrectionService(repository).correct(
+                tenant_id=tenant_id, original_cost_id=cost_id,
+                replacement_amount=payload["replacement_amount"], reason=payload["reason"],
+                actor_sub=actor_sub, correction_id=payload["correction_id"],
+            )
+        except ValueError as exc:
+            raise RequestError(str(exc)) from exc
+        return _response(201 if result["status"] == "applied" else 200, result)
+
     if method == "PUT" and path.startswith("/v1/aws/accounts/"):
         account_id = (event.get("pathParameters") or {}).get("accountId", "")
         if not _ACCOUNT_RE.fullmatch(account_id):
@@ -124,7 +156,7 @@ def handle_cost_route(
                 adapter = CostExplorerAdapter(build_cost_explorer_client(session))
                 service = CostExplorerSyncService(
                     adapter=adapter, repository=repository,
-                    cache=S3CostCache(s3, __import__("os").environ["UPLOAD_BUCKET_NAME"]),
+                    cache=S3CostCache(s3, os.environ["UPLOAD_BUCKET_NAME"]),
                 )
                 result = service.sync(
                     tenant_id=tenant_id, start=payload["start"], end=payload["end"],
