@@ -16,13 +16,17 @@ Last updated: 30 Nov 2026
 - [x] A1 implementation: authenticated tenant AWS role linking, account status, one-account Cost Explorer sync route, scoped IAM, append-only correction/reversal ledger, shared-cost allocation API and correction-aware resync
 - [x] A2 implementation: calculation version 2, 34-digit Decimal context, currency allowlist, stable input fingerprints, explicit completeness and append-only financial correction/allocation evidence
 - [x] A3 implementation: tenant-scoped profitability aggregation, contract revenue normalization/proration, approved labour, AWS/direct/allocated costs, completeness, trends and persisted calculation evidence
-- [ ] Phase A CI verification and review of issues surfaced by lint/tests
+- [x] Phase A PR #8 merged to main; Ruff passed, cfn-lint passed and all 148 tests passed on the feature branch. Post-merge main verification pending
 
 ## Blocked / gated
 - [ ] AWS account plan, billing state, credits, service quotas and selected-region/model access: verify only during the approved deployment preflight
 - [ ] User's maximum out-of-pocket spend beyond any AWS credits: awaiting confirmation
 - [ ] Exact Bedrock model/region selection: follow ADR-0006 evaluation process
 - [ ] Deployment: prohibited until the complete application, tests, security controls, IaC and cost plan are ready and owner explicitly approves
+
+## Phase A status
+
+**Phase A (A1/A2/A3) implementation is complete and merged in PR #8.** No AWS account calls, local execution, resource creation or deployment have been performed. Cross-account role trust, live Cost Explorer responses and deployed API behavior remain unverified until the owner approves the later AWS preflight.
 
 ## Not started / not verified
 - Frontend login/upload experience, tenant administration workflow, margin-risk detection, investigation agent, simulator, action centre and full product infrastructure remain unimplemented. The API and persistence adapters are implemented as deployment candidates but are not deployed.
