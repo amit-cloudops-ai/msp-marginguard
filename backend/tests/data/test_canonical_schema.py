@@ -1,0 +1,61 @@
+import json
+from pathlib import Path
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SCHEMA_PATH = ROOT / "schemas" / "canonical-v1.schema.json"
+EXAMPLE_PATH = ROOT / "schemas" / "examples" / "canonical-v1.example.json"
+ENTITY_TYPES = (
+    "customer",
+    "contract",
+    "cost",
+    "labour",
+    "ticket",
+    "sla_policy",
+    "sla_measurement",
+    "evidence",
+)
+
+
+def load_schema():
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def test_canonical_schema_is_valid_draft_2020_12():
+    schema = load_schema()
+    Draft202012Validator.check_schema(schema)
+
+
+def test_synthetic_examples_validate_against_canonical_entities():
+    schema = load_schema()
+    examples = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+    assert examples["fixture_version"] == "1.0"
+    assert examples["label"].startswith("SYNTHETIC")
+    assert set(examples["records"]) == set(ENTITY_TYPES)
+
+    for entity_type in ENTITY_TYPES:
+        entity_schema = {
+            "$schema": schema["$schema"],
+            "$defs": schema["$defs"],
+            "$ref": f"#/$defs/{entity_type}",
+        }
+        validator = Draft202012Validator(entity_schema, format_checker=FormatChecker())
+        errors = sorted(
+            validator.iter_errors(examples["records"][entity_type]),
+            key=lambda error: list(error.absolute_path),
+        )
+        assert not errors, (
+            f"{entity_type} fixture failed schema validation: "
+            + "; ".join(error.message for error in errors)
+        )
+
+
+def test_canonical_schema_has_tenant_scoped_core_entities():
+    schema = load_schema()
+    for entity_type in ENTITY_TYPES:
+        entity = schema["$defs"][entity_type]
+        required = set(entity["allOf"][0]["required"]) | set(entity["allOf"][1]["required"])
+        assert {"schema_version", "tenant_id", "id", "source"} <= required
+        assert entity["unevaluatedProperties"] is False
