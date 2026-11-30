@@ -37,5 +37,5 @@ def test_recommendation_rejects_cross_tenant_or_missing_evidence():
     centre.repository.put_many_atomic("t1",[{"_entity_type":"customer","schema_version":"1.0","tenant_id":"t1","id":"c1","created_at":"2026-11-30T00:00:00Z","updated_at":"2026-11-30T00:00:00Z","source":{"system":"fixture","record_id":"c1"}}])
     with pytest.raises(ActionError,match="evidence ID"):
         centre.create(tenant_id="t1",customer_id="c1",period="2026-11",title="Test",
-            description="Test",evidence_ids=["not-here"],estimated_impact={},confidence="low",
+            description="Test",evidence_ids=["not-here"],estimated_impact={"currency":"INR","gross_profit_delta":"0"},confidence="low",
             limitations=[],owner="x",actor_sub="u")
