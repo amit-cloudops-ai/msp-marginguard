@@ -445,6 +445,9 @@
               ],
               "maxLength": 64
             },
+            "allocation_policy": {
+              "enum": ["direct", "equal_share", "usage_weighted", "revenue_weighted", "manual", "unallocated"]
+            },
             "cost_basis": {
               "type": "string",
               "enum": ["UnblendedCost", "NetUnblendedCost", "AmortizedCost", "NetAmortizedCost"]
