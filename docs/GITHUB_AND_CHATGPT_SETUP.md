@@ -1,35 +1,31 @@
-# Setup: GitHub repo + ChatGPT memory
+# Repository and ChatGPT project setup
 
-## 1. Create the private repo (GitHub web)
-1. Log in as **amit-cloudops-ai**.
-2. New repository -> name `msp-marginguard` -> **Private** -> do NOT add README/.gitignore/license.
+## Repository
 
-## 2. Push from WSL Ubuntu
+Canonical repository: https://github.com/amit-cloudops-ai/msp-marginguard
+
+The repository is currently public. Do not follow older instructions that say to create it as private. Before hackathon submission, re-check the current Devpost rules for repository visibility and judging access; do not change visibility without the owner's explicit decision.
+
+## Local development (when the owner authorises local execution)
+
 ```bash
-cd ~
-unzip msp-marginguard.zip && cd msp-marginguard
-git init -b main
-git config user.name "Amit P Madakatti"
-git config user.email "amitpm.github@gmail.com"
-git add .
-git commit -m "chore: project brain, financial engine v1, CI"
-git remote add origin git@github-cloudops:amit-cloudops-ai/msp-marginguard.git
-git push -u origin main
+git clone https://github.com/amit-cloudops-ai/msp-marginguard.git
+cd msp-marginguard
+git switch main
+make setup
+make test
+make lint
 ```
-(`github-cloudops` is your SSH alias for the amit-cloudops-ai account.)
 
-## 3. Verify
-- Actions tab: the `ci` workflow should go green.
-- Locally: `make setup && make test` -> 10 passed.
+The GitHub Actions workflow installs the project in its runner and does not need AWS credentials. No AWS resources or account access are required for financial-engine unit tests.
 
-## 4. Share for judging (do this later, near submission)
-Settings -> Collaborators -> add `testing@devpost.com` and `aws-msp@amazon.com`. Re-check the Devpost rules page for the exact sharing method.
+## ChatGPT project context
 
-## 5. Give ChatGPT its memory
-1. Create a ChatGPT **Project** named "MSP MarginGuard".
-2. Paste `CHATGPT_PROJECT_INSTRUCTIONS.md` into the project's Instructions.
-3. Upload to Project files: `AGENTS.md`, `docs/PROJECT_BRAIN.md`, `docs/STATUS.md`, `docs/CHANGE_PROTOCOL.md`, `docs/architecture/*`, `docs/requirements/requirements.md`.
-4. Start each chat with prompt A from `docs/SESSION_PROMPTS.md`.
-5. After every work session: update `docs/STATUS.md` in the repo, commit, and re-upload it to the Project (ChatGPT does not see your repo changes automatically).
+1. Create a ChatGPT Project named "MSP MarginGuard".
+2. Add `CHATGPT_PROJECT_INSTRUCTIONS.md` to the project's Instructions.
+3. Add `AGENTS.md`, `docs/PROJECT_BRAIN.md`, `docs/STATUS.md`, `docs/CHANGE_PROTOCOL.md`, `docs/architecture/` and `docs/requirements/requirements.md` to Project files.
+4. After each work session, update `docs/STATUS.md` in GitHub and refresh the Project file if needed.
 
-Why: ChatGPT forgets between chats; files are its memory. A stale STATUS.md is the #1 cause of drift.
+## Hackathon submission access
+
+At submission time, verify the exact Devpost repository-access requirements and add only the accounts/permissions explicitly required by the current rules.
