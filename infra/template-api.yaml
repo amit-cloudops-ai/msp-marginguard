@@ -26,7 +26,7 @@ Globals:
   Function:
     Runtime: python3.12
     Architectures: [arm64]
-    Timeout: 30
+    Timeout: 25
     MemorySize: 512
     Environment:
       Variables:
@@ -178,6 +178,7 @@ Resources:
       CodeUri: backend/
       Handler: marginguard.api.handler.lambda_handler
       Description: Authenticated, tenant-scoped CSV ingestion endpoint
+      ReservedConcurrentExecutions: 2
       Environment:
         Variables:
           COGNITO_CLIENT_IDS: !Ref MarginGuardUserPoolClient
