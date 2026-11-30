@@ -300,3 +300,51 @@ def test_dynamodb_adapter_rejects_cross_tenant_write_before_transaction():
     with pytest.raises(RepositoryError, match="does not match"):
         repo.put_many_atomic("tenant_a", [record])
     assert table.meta.client.calls == []
+
+
+def test_archived_reimport_remains_idempotent_when_s3_uri_changes():
+    archive = FakeArchive()
+    ingestor, repository = make_ingestor()
+    ingestor._archive = archive
+    first = ingestor.import_csv(customer_csv(), customer_spec())
+    second = ingestor.import_csv(customer_csv(), customer_spec())
+    assert first.archive_uri != second.archive_uri
+    assert second.duplicates == 1
+    assert len(repository._records) == 1
+
+
+def test_archive_failure_prevents_all_canonical_writes():
+    from marginguard.ingestion.errors import RepositoryError
+
+    class BrokenArchive:
+        def archive(self, tenant_id, batch_id, payload, sha256):
+            raise RepositoryError("archive unavailable")
+
+    repository = InMemoryRepository()
+    ingestor = CsvIngestor(schema=SCHEMA, repository=repository, archive=BrokenArchive(), clock=lambda: FIXED_NOW)
+    with pytest.raises(RepositoryError, match="archive unavailable"):
+        ingestor.import_csv(customer_csv(), customer_spec())
+    assert repository._records == {}
+
+
+def test_s3_archive_uses_tenant_scoped_key_and_server_side_encryption():
+    from marginguard.ingestion import S3RawUploadArchive
+    import hashlib
+
+    class FakeS3:
+        def __init__(self):
+            self.request = None
+
+        def put_object(self, **kwargs):
+            self.request = kwargs
+
+    client = FakeS3()
+    archive = S3RawUploadArchive(client, "private-margin-uploads", "kms-key-arn")
+    payload = b"source,cost\\n1,100.00\\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    uri = archive.archive("tenant_a", "batch_001", payload, digest)
+    assert uri.startswith("s3://private-margin-uploads/tenants/tenant_a/imports/")
+    assert client.request["ServerSideEncryption"] == "aws:kms"
+    assert client.request["SSEKMSKeyId"] == "kms-key-arn"
+    assert "ACL" not in client.request
+    assert client.request["Metadata"]["sha256"] == digest
