@@ -40,7 +40,7 @@ The Lambda execution role receives DynamoDB PutItem for connection records, exis
 - SHA-256 input fingerprint includes tenant, customer, period, currency, exact Decimal inputs, sorted provenance and calculation version.
 - Missing components remain unknown; zero is accepted only when a trusted completeness manifest says the source is complete.
 - Zero revenue yields a valid gross profit but undefined gross-margin percentage.
-- Negative cost lines remain valid for credits/refunds; negative revenue, negative hours and negative labour rates are rejected.
+- Negative cost lines remain valid for AWS credits/refunds; negative recognized revenue is accepted only for explicit adjustment/refund ledger lines. Negative hours and negative labour rates are rejected.
 - Labour cost uses approved hours × hourly rate; draft/submitted worklogs make the component incomplete, rejected worklogs are excluded.
 - Cost corrections and shared-cost allocations are append-only with source references, actor, reason/method and version evidence.
 - No LLM participates in arithmetic.
