@@ -152,6 +152,18 @@ class SharedCostAllocationService:
         customers = {row["id"] for row in self._repository.list(tenant_id, "customer")}
         if not set(parsed).issubset(customers):
             raise ValueError("every allocation recipient must be a customer in this tenant")
+        evidence_id = _stable("evidence", shared_cost_id, allocation_version)
+        existing_evidence = self._repository.get(tenant_id, "evidence", evidence_id)
+        if existing_evidence is not None:
+            fields = existing_evidence.get("extracted_fields", {})
+            if fields.get("allocation_method") != allocation_method:
+                raise ValueError("allocation version already exists with a different method")
+            return {
+                "shared_cost_id": shared_cost_id, "allocation_version": allocation_version,
+                "records": len(fields.get("customer_ids", "").split(",")),
+                "evidence_id": evidence_id, "inserted": 0, "duplicates": 0,
+                "allocated_amount": fields.get("allocated_amount"), "currency": source["currency"],
+            }
         now = _now(self._clock)
         total_weight = sum(parsed.values(), D(0))
         ordered = sorted(parsed.items())
@@ -188,7 +200,6 @@ class SharedCostAllocationService:
             })
         if len(records) > 32:
             raise ValueError("allocation exceeds atomic transaction limit of 32 customers plus audit evidence")
-        evidence_id = _stable("evidence", shared_cost_id, allocation_version)
         evidence = {
             "schema_version": "1.0", "tenant_id": tenant_id, "id": evidence_id,
             "created_at": now, "updated_at": now,
