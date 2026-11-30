@@ -5,7 +5,7 @@
 
 ## Executive result
 
-The repository is a small foundation, not yet an application. Its current executable Python surface is limited to the financial engine and its tests. No production runtime dependencies are declared. The only declared dependencies are development tools (`pytest` and `ruff`). The existing CI run on the initial `main` commit completed successfully, but that run predates this audit branch and does not validate the changes in this branch.
+The repository is a small foundation, not yet an application. Its current executable Python surface is limited to the financial engine and its tests. No production runtime dependencies are declared. The declared dependencies are development tools (`pytest`, `ruff`, and `jsonschema` for canonical Draft 2020-12 schema validation). The existing CI run on the initial `main` commit completed successfully, but that run predates this audit branch and does not validate the changes in this branch.
 
 ## Inventory
 
@@ -40,7 +40,7 @@ The repository is a small foundation, not yet an application. Its current execut
 2. Add a production dependency only with a concrete import/use site, a documented reason, licence review, vulnerability review, and tests.
 3. Treat development tools separately from production runtime dependencies.
 4. Introduce a lockfile and hash-verified install strategy when a package manager is selected for the full application; ensure CI installs from that lockfile.
-5. Add automated vulnerability and licence checks when third-party runtime dependencies are introduced.
+5. Add automated vulnerability and licence checks when third-party runtime dependencies are introduced. The schema-validation development dependency is covered by CI tests; it is not a runtime dependency.
 6. Avoid claiming the current repository is dependency-free: the development toolchain has third-party dependencies, including transitive dependencies.
 
 ## CI and repository hardening applied in this audit
