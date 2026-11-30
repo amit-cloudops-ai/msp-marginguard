@@ -19,8 +19,8 @@ def validate_connection(account_id: str, role_arn: str, external_id: str) -> Non
     if not _ACCOUNT.fullmatch(account_id):
         raise AccountConnectionError("linked account ID must be 12 digits")
     match = _ROLE.fullmatch(role_arn or "")
-    if not match or match.group(1) != account_id:
-        raise AccountConnectionError("role ARN must belong to the linked account")
+    if not match or match.group(1) != account_id or not role_arn.endswith(":role/MarginGuardCostExplorerReadOnly"):
+        raise AccountConnectionError("role ARN must belong to the linked account and use MarginGuardCostExplorerReadOnly")
     if not _EXTERNAL_ID.fullmatch(external_id or ""):
         raise AccountConnectionError("external ID must be 20–1224 permitted characters")
 
