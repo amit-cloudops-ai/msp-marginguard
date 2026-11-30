@@ -50,16 +50,13 @@ class CostCorrectionService:
         amount = D(replacement_amount)
         if not amount.is_finite():
             raise ValueError("replacement amount must be finite")
-        old_amount = D(original["amount"])
-        if amount == old_amount:
-            raise ValueError("replacement amount is unchanged")
         reversal_id = _stable("costrev", original_cost_id, correction_id)
         replacement_id = _stable("costfix", original_cost_id, correction_id)
         evidence_id = _stable("evidence", original_cost_id, correction_id)
         existing_evidence = self._repository.get(tenant_id, "evidence", evidence_id)
         if existing_evidence is not None:
             fields = existing_evidence.get("extracted_fields", {})
-            if fields.get("old_amount") != str(original["amount"]) or fields.get("new_amount") != format(amount, "f"):
+            if fields.get("new_amount") != format(amount, "f"):
                 raise ValueError("correction ID already exists with different correction values")
             return {
                 "correction_id": correction_id, "reversal_cost_id": reversal_id,
@@ -73,7 +70,7 @@ class CostCorrectionService:
         ]
         current_cost = original
         if prior_corrections:
-            latest = max(prior_corrections, key=lambda item: item.get("created_at", ""))
+            latest = max(prior_corrections, key=lambda item: (item.get("created_at", ""), item.get("source_record_id", "")))
             current_id = latest.get("extracted_fields", {}).get("replacement_cost_id")
             current_cost = self._repository.get(tenant_id, "cost", current_id) if current_id else None
             if current_cost is None:
