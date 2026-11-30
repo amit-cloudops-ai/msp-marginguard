@@ -116,7 +116,7 @@ def test_cost_records_validate_against_canonical_schema_and_remain_unallocated()
     schema = json.loads(schema_path.read_text())
     from jsonschema import Draft202012Validator, FormatChecker
     errors = list(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(
-        {"_entity_type": "cost"} | record
+        record
     ))
     assert errors == []
     assert record["customer_id"] is None
@@ -232,6 +232,8 @@ def test_upstream_failure_returns_no_partial_result():
 
 
 def test_retry_after_partial_batch_is_idempotent():
+    from marginguard.ingestion.errors import RepositoryError
+
     class FailOnceRepository(InMemoryRepository):
         def __init__(self):
             super().__init__()
@@ -243,12 +245,12 @@ def test_retry_after_partial_batch_is_idempotent():
                 raise RepositoryError("transient")
             return super().put_many_atomic(tenant_id, records)
 
-    from marginguard.ingestion.errors import RepositoryError
-    client = FakeCostExplorer([{
-        "ResultsByTime": [
-            page(day=f"2026-11-{day:02d}")["ResultsByTime"][0] for day in range(1, 36)
-        ]
-    }])
+    first_day = page()["ResultsByTime"][0]
+    first_day["Groups"] = [
+        {"Keys": [ACCOUNT, f"Service {index:02d}"], "Metrics": {COST_METRIC: {"Amount": "1.00", "Unit": "USD"}}}
+        for index in range(35)
+    ]
+    client = FakeCostExplorer([{"ResultsByTime": [first_day]}])
     repository = FailOnceRepository()
     service, _, _, cache = make_service(client=client, repository=repository)
     with pytest.raises(CostExplorerSyncConflict):
@@ -256,11 +258,7 @@ def test_retry_after_partial_batch_is_idempotent():
                      linked_account_ids=(ACCOUNT,))
     assert len(repository._records) == 33
     # Retry re-fetches because the cache is written only after complete persistence.
-    client.responses = [{
-        "ResultsByTime": [
-            page(day=f"2026-11-{day:02d}")["ResultsByTime"][0] for day in range(1, 36)
-        ]
-    }]
+    client.responses = [{"ResultsByTime": [first_day]}]
     retry = service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-12-06",
                          linked_account_ids=(ACCOUNT,))
     assert retry["inserted"] == 2
