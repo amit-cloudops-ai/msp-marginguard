@@ -179,75 +179,77 @@ def handle_cost_route(
 
     if method == "POST" and path == "/v1/aws/cost-sync":
         payload = _json_body(event)
-        if set(payload) - {"start", "end", "force_refresh"} or not {"start", "end"}.issubset(payload):
-            raise RequestError("body requires start and end; only force_refresh is optional")
+        if set(payload) - {"account_id", "start", "end", "force_refresh"} or not {"account_id", "start", "end"}.issubset(payload):
+            raise RequestError("body requires account_id, start and end; only force_refresh is optional")
         if not isinstance(payload.get("force_refresh", False), bool):
             raise RequestError("force_refresh must be boolean")
-        connections = store.list(tenant_id)
-        if not connections:
-            raise RequestError("connect at least one AWS account before synchronizing costs")
-        results: list[dict[str, Any]] = []
-        for connection in connections:
-            account_id = connection["account_id"]
+        account_id = payload["account_id"]
+        if not isinstance(account_id, str) or not _ACCOUNT_RE.fullmatch(account_id):
+            raise RequestError("account_id must be a 12-digit AWS account ID")
+        try:
+            from datetime import date
+            span = (date.fromisoformat(payload["end"]) - date.fromisoformat(payload["start"])).days
+        except (TypeError, ValueError) as exc:
+            raise RequestError("start and end must be YYYY-MM-DD dates") from exc
+        if span <= 0 or span > 180:
+            raise RequestError("one sync request is limited to 180 days; end is exclusive")
+        connection = store.get(tenant_id, account_id)
+        if connection is None:
+            raise RequestError("AWS account is not connected to this tenant")
+        try:
+            session = assume_cost_explorer_role(
+                connection,
+                sts_client=boto3.client("sts"),
+                session_factory=lambda **kwargs: boto3.Session(**kwargs),
+            )
+            adapter = CostExplorerAdapter(
+                build_cost_explorer_client(session), max_pages=10, max_records=5000,
+            )
+            service = CostExplorerSyncService(
+                adapter=adapter, repository=repository,
+                cache=S3CostCache(s3, os.environ["UPLOAD_BUCKET_NAME"]),
+            )
+            result = service.sync(
+                tenant_id=tenant_id, start=payload["start"], end=payload["end"],
+                linked_account_ids=(account_id,),
+                force_refresh=payload.get("force_refresh", False),
+            )
+            store.update_status(tenant_id, account_id, {
+                "last_sync_status": "SUCCEEDED",
+                "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "last_sync_error_code": None,
+            })
+            return _response(200, {"account_id": account_id, "status": "succeeded", **result})
+        except CostExplorerSyncConflict:
+            store.update_status(tenant_id, account_id, {
+                "last_sync_status": "CORRECTION_REQUIRED",
+                "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "last_sync_error_code": "cost_correction_required",
+            })
+            return _response(409, {
+                "account_id": account_id, "status": "correction_required",
+                "error": "existing cost data changed; apply an audited correction before retrying",
+            })
+        except Exception as exc:
+            code = (
+                "account_connection_error" if isinstance(exc, AccountConnectionError)
+                else "cost_persistence_unavailable" if isinstance(exc, CostExplorerPersistenceUnavailable)
+                else "cost_explorer_unavailable" if isinstance(exc, CostExplorerUnavailable)
+                else "sync_failed"
+            )
             try:
-                session = assume_cost_explorer_role(
-                    connection,
-                    sts_client=boto3.client("sts"),
-                    session_factory=lambda **kwargs: boto3.Session(**kwargs),
-                )
-                adapter = CostExplorerAdapter(build_cost_explorer_client(session))
-                service = CostExplorerSyncService(
-                    adapter=adapter, repository=repository,
-                    cache=S3CostCache(s3, os.environ["UPLOAD_BUCKET_NAME"]),
-                )
-                result = service.sync(
-                    tenant_id=tenant_id, start=payload["start"], end=payload["end"],
-                    linked_account_ids=(account_id,),
-                    force_refresh=payload.get("force_refresh", False),
-                )
                 store.update_status(tenant_id, account_id, {
-                    "last_sync_status": "SUCCEEDED",
+                    "last_sync_status": "FAILED",
                     "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-                    "last_sync_error_code": None,
+                    "last_sync_error_code": code,
                 })
-                results.append({"account_id": account_id, "status": "succeeded", **result})
-            except CostExplorerSyncConflict:
-                store.update_status(tenant_id, account_id, {
-                    "last_sync_status": "CORRECTION_REQUIRED",
-                    "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-                    "last_sync_error_code": "cost_correction_required",
-                })
-                results.append({"account_id": account_id, "status": "correction_required",
-                                "error": "existing cost data changed; audited correction is required"})
-                LOGGER.warning(json.dumps({"event": "cost_sync_conflict", "tenant_id": tenant_id,
-                                            "account_id": account_id, "actor_sub": actor_sub}))
-            except Exception as exc:
-                code = (
-                    "account_connection_error" if isinstance(exc, AccountConnectionError)
-                    else "cost_persistence_unavailable" if isinstance(exc, CostExplorerPersistenceUnavailable)
-                    else "cost_explorer_unavailable" if isinstance(exc, CostExplorerUnavailable)
-                    else "sync_failed"
-                )
-                try:
-                    store.update_status(tenant_id, account_id, {
-                        "last_sync_status": "FAILED",
-                        "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-                        "last_sync_error_code": code,
-                    })
-                except AccountConnectionError:
-                    pass
-                results.append({"account_id": account_id, "status": "failed", "error": code})
-                LOGGER.error(json.dumps({"event": "cost_sync_failed", "tenant_id": tenant_id,
-                                         "account_id": account_id, "actor_sub": actor_sub,
-                                         "error_type": type(exc).__name__}))
-        succeeded = sum(item["status"] == "succeeded" for item in results)
-        failed = len(results) - succeeded
-        status = "succeeded" if failed == 0 else "partial"
-        return _response(200 if failed == 0 else 207, {
-            "status": status, "tenant_id": tenant_id,
-            "start": payload["start"], "end_exclusive": payload["end"],
-            "accounts_total": len(results), "accounts_succeeded": succeeded,
-            "accounts_failed": failed, "results": results,
-        })
+            except AccountConnectionError:
+                pass
+            LOGGER.error(json.dumps({"event": "cost_sync_failed", "tenant_id": tenant_id,
+                                     "account_id": account_id, "actor_sub": actor_sub,
+                                     "error_type": type(exc).__name__}))
+            return _response(503, {
+                "account_id": account_id, "status": "failed", "error": code,
+            })
 
     return None
