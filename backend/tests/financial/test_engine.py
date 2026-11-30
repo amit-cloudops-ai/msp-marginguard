@@ -144,3 +144,30 @@ def test_provenance_carried():
         "t1", "c1", "2026-11", "INR"
     )
     assert "aws:cost-explorer" in result.sources
+
+
+def test_calculation_fingerprint_is_stable_and_changes_with_inputs():
+    first = compute_margin(mk())
+    same = compute_margin(mk(sources=tuple(reversed(("csv:contracts", "aws:cost-explorer")))))
+    changed = compute_margin(mk(cloud_cost=D(50001)))
+    assert first.input_fingerprint == same.input_fingerprint
+    assert first.input_fingerprint != changed.input_fingerprint
+    assert len(first.input_fingerprint) == 64
+
+
+def test_currency_must_be_in_v1_supported_registry():
+    with pytest.raises(ValueError, match="not enabled"):
+        compute_margin(mk(currency="JPY"))
+
+
+def test_arithmetic_uses_fixed_precision_context():
+    from decimal import getcontext
+    previous = getcontext().prec
+    try:
+        getcontext().prec = 6
+        result = compute_margin(mk(revenue=D("1000000"), cloud_cost=D("123456.789123456789"),
+                                  labour_cost=D("0"), other_direct_cost=D("0")))
+        assert result.direct_costs == D("123456.789123456789")
+        assert result.gross_profit == D("876543.210876543211")
+    finally:
+        getcontext().prec = previous
