@@ -55,7 +55,7 @@ def test_evaluation_rejects_hallucinated_evidence_ids():
 
 
 def test_evaluation_accepts_schema_valid_grounded_output():
-    result=evaluate_investigation(payload(),allowed_evidence_ids={"ev1"})
+    result=evaluate_investigation(payload(),allowed_evidence_ids=set())
     assert result["schema_valid"] and result["evidence_valid"]
 
 
