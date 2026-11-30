@@ -251,7 +251,7 @@ class RepositoryReferenceValidator:
         self._repository = repository
 
     def __call__(self, tenant_id: str, entity_type: str, record_id: str, field_name: str) -> dict[str, Any]:
-        if entity_type not in {"customer", "contract", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
+        if entity_type not in {"customer", "contract", "revenue", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
             raise RepositoryError(f"{field_name} references an unsupported entity type")
         record = self._repository.get(tenant_id, entity_type, record_id)
         if record is None:
