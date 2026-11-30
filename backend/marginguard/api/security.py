@@ -43,9 +43,11 @@ class DynamoDbMembershipResolver:
         if requested_tenant:
             match = next((m for m in memberships if m["tenant_id"] == requested_tenant), None)
             if match is None:
-                raise AuthorizationError("requested tenant is not an active membership")
+                raise AuthorizationError("requested tenant is not an active import membership")
             return match["tenant_id"]
-        if len(memberships) != 1:
+        if not memberships:
+            raise AuthorizationError("no active import membership exists")
+        if len(memberships) > 1:
             raise AuthorizationError("select one active tenant membership")
         return memberships[0]["tenant_id"]
 
