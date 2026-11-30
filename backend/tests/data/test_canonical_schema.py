@@ -11,6 +11,7 @@ EXAMPLE_PATH = ROOT / "schemas" / "examples" / "canonical-v1.example.json"
 ENTITY_TYPES = (
     "customer",
     "contract",
+    "revenue",
     "cost",
     "labour",
     "ticket",
