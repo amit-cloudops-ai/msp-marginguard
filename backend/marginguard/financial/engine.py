@@ -1,4 +1,4 @@
-"""Deterministic financial engine (calc_version 1). No I/O. No LLM.
+"""Deterministic financial engine (calc_version 2). No I/O. No LLM.
 
 All calculation outputs retain Decimal precision. Rounding belongs to the
 presentation boundary and is performed explicitly with round_for_presentation.
