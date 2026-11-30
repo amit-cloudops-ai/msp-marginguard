@@ -225,3 +225,43 @@ def test_non_monthly_variable_contract_revenue_is_incomplete():
     )
     assert result.completeness.value == "INCOMPLETE"
     assert "revenue" in result.missing
+
+
+def test_correcting_allocated_aws_cost_retires_old_allocation_until_reallocated():
+    repo = seed()
+    source = cost(
+        repo, "aws-shared-source", "100", scope="unallocated", customer_id=None,
+        aws_account_id="123456789012", aws_service="Amazon EC2", cost_basis="UnblendedCost",
+    )
+    repo.put_many_atomic("tenant-a", [source])
+    allocator = SharedCostAllocationService(repo)
+    allocator.allocate(
+        tenant_id="tenant-a", shared_cost_id="aws-shared-source", allocation_version="v1",
+        allocation_method="manual", weights={"cust-1": "100"}, actor_sub="admin",
+    )
+    service = ProfitabilityService(repo)
+    before = service.calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert before.cloud_cost == D("100")
+    correction = CostCorrectionService(repo).correct(
+        tenant_id="tenant-a", original_cost_id="aws-shared-source",
+        replacement_amount="80", reason="AWS revised charge", actor_sub="admin",
+        correction_id="corr-aws-1",
+    )
+    pending = service.calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert pending.cloud_cost is None
+    assert "cloud_cost" in pending.missing
+    allocator.allocate(
+        tenant_id="tenant-a", shared_cost_id=correction["replacement_cost_id"],
+        allocation_version="v2", allocation_method="manual",
+        weights={"cust-1": "80"}, actor_sub="admin",
+    )
+    after = service.calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert after.cloud_cost == D("80")
+    assert after.aws_allocated_cost == D("80")
+    assert after.completeness.value == "COMPLETE"
