@@ -136,16 +136,22 @@ class ProfitabilityService:
             try:
                 monthly = self._month_revenue(contract, first, last, days)
                 revenue += monthly
-                if contract.get("status") == "active" and contract.get("revenue_period") in {"monthly", "quarterly", "annual"}:
+                if monthly > 0 and contract.get("status") == "active" and contract.get("revenue_period") in {"monthly", "quarterly", "annual"}:
                     divisor = {"monthly": D(1), "quarterly": D(3), "annual": D(12)}[contract["revenue_period"]]
                     contract_value += self._amount(contract, "recurring_revenue") / divisor
             except (ValueError, KeyError):
                 revenue_missing = True
 
-        all_costs = [
+        period_costs = [
             row for row in self._repository.list(tenant_id, "cost")
-            if row.get("period") == period and row.get("currency") == currency
+            if row.get("period") == period
         ]
+        cost_currency_mismatch = any(
+            row.get("currency") != currency
+            and (row.get("customer_id") == customer_id or row.get("allocation_scope") in {"shared", "unallocated"})
+            for row in period_costs
+        )
+        all_costs = [row for row in period_costs if row.get("currency") == currency]
         allocated_from = {
             ref["id"]
             for row in all_costs
@@ -200,17 +206,17 @@ class ProfitabilityService:
         missing: list[str] = []
         if revenue_missing:
             missing.append("revenue")
-        if not completeness.cloud_cost or unresolved_shared:
+        if not completeness.cloud_cost or unresolved_shared or cost_currency_mismatch:
             missing.append("cloud_cost")
         if labour_missing:
             missing.append("labour_cost")
-        if not completeness.other_direct_cost or unresolved_shared:
+        if not completeness.other_direct_cost or unresolved_shared or cost_currency_mismatch:
             missing.append("other_direct_cost")
 
         revenue_value = revenue if not revenue_missing else None
-        cloud_value = cloud_total if completeness.cloud_cost and not unresolved_shared else None
+        cloud_value = cloud_total if completeness.cloud_cost and not unresolved_shared and not cost_currency_mismatch else None
         labour_value = labour if not labour_missing else None
-        other_value = other_cost if completeness.other_direct_cost and not unresolved_shared else None
+        other_value = other_cost if completeness.other_direct_cost and not unresolved_shared and not cost_currency_mismatch else None
         margin = compute_margin(MarginInput(
             tenant_id=tenant_id, customer_id=customer_id, period=period, currency=currency,
             revenue=revenue_value, cloud_cost=cloud_value, labour_cost=labour_value,
@@ -281,7 +287,11 @@ class ProfitabilityService:
             },
             "_entity_type": "evidence",
         }
-        self._repository.put_many_atomic(tenant_id, [evidence])
+        existing = self._repository.get(tenant_id, "evidence", evidence_id)
+        if existing is None:
+            self._repository.put_many_atomic(tenant_id, [evidence])
+        elif existing.get("source_record_id") != result.input_fingerprint:
+            raise ValueError("immutable calculation evidence ID conflicts with different inputs")
         return result
 
     def trend(
