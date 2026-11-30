@@ -111,9 +111,10 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         table, s3, resolver, limiter, _ = _dependencies()
         tenant_id = resolver.resolve(actor, requested_tenant)
         limiter.check(tenant_id)
-        if _header(event, "content-type").split(";", 1)[0].strip().lower() != "text/csv":
+        content_type = _header(event, "content-type") or ""
+        if content_type.split(";", 1)[0].strip().lower() != "text/csv":
             raise UnsupportedMediaType("content-type must be text/csv")
-        if _header(event, "content-encoding") not in (None, "identity"):
+        if (_header(event, "content-encoding") or "identity").lower() != "identity":
             raise RequestError("compressed request bodies are not supported")
         entity_type = ((event.get("pathParameters") or {}).get("entityType") or "").lower()
         profile_id = _header(event, "x-import-profile") or ""
