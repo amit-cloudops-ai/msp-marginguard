@@ -216,10 +216,12 @@ class RepositoryReferenceValidator:
     def __init__(self, repository: Repository) -> None:
         self._repository = repository
 
-    def __call__(self, tenant_id: str, entity_type: str, record_id: str, field_name: str) -> None:
+    def __call__(self, tenant_id: str, entity_type: str, record_id: str, field_name: str) -> dict[str, Any]:
         if entity_type not in {"customer", "contract", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
             raise RepositoryError(f"{field_name} references an unsupported entity type")
-        if self._repository.get(tenant_id, entity_type, record_id) is None:
+        record = self._repository.get(tenant_id, entity_type, record_id)
+        if record is None:
             from .errors import ReferentialIntegrityError
 
             raise ReferentialIntegrityError(f"{field_name} reference does not exist in this tenant")
+        return record
