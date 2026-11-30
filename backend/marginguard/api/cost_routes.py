@@ -22,6 +22,7 @@ from marginguard.integrations.aws_account_connections import (
 )
 from marginguard.integrations.cost_explorer import (
     CostExplorerAdapter,
+    CostExplorerLimitExceeded,
     CostExplorerPersistenceUnavailable,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
@@ -242,6 +243,16 @@ def handle_cost_route(
                 "last_sync_error_code": None,
             })
             return _response(200, {"account_id": account_id, "status": "succeeded", **result})
+        except CostExplorerLimitExceeded:
+            store.update_status(tenant_id, account_id, {
+                "last_sync_status": "FAILED",
+                "last_sync_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "last_sync_error_code": "cost_sync_limit_exceeded",
+            })
+            return _response(422, {
+                "account_id": account_id, "status": "failed",
+                "error": "requested period requires more than one Cost Explorer page; split into smaller date ranges",
+            })
         except CostExplorerSyncConflict:
             store.update_status(tenant_id, account_id, {
                 "last_sync_status": "CORRECTION_REQUIRED",
