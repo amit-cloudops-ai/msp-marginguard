@@ -87,7 +87,9 @@ def _category(service: str, amount: Decimal) -> str:
         return "aws_storage"
     if any(term in value for term in ("data transfer", "cloudfront", "nat gateway", "network")):
         return "aws_network"
-    return "aws_compute"
+    if any(term in value for term in ("ec2", "elastic compute", "lambda", "ecs", "eks", "fargate", "lightsail")):
+        return "aws_compute"
+    return "other_direct"
 
 
 def _decimal_amount(value: Any) -> Decimal:
@@ -277,6 +279,8 @@ class CostExplorerSyncService:
                 "allocation_method": "unallocated",
                 "aws_account_id": row["account_id"],
                 "aws_service": row["service"],
+                "cost_basis": COST_METRIC,
+                "source_estimated": row["estimated"],
                 "description": f"AWS Cost Explorer {COST_METRIC}: {row['service']} ({'estimated' if row['estimated'] else 'reported'})",
                 "_entity_type": "cost",
             })
