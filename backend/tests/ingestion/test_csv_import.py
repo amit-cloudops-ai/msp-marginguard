@@ -17,7 +17,7 @@ from marginguard.ingestion.errors import CsvFormatError, RepositoryError
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = json.loads((ROOT / "schemas/canonical-v1.schema.json").read_text(encoding="utf-8"))
-EXAMPLES = json.loads((ROOT / "schemas/examples/canonical-v1.example.json"))["records"]
+EXAMPLES = json.loads((ROOT / "schemas/examples/canonical-v1.example.json").read_text(encoding="utf-8"))["records"]
 FIXED_NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
 
@@ -97,10 +97,10 @@ def test_same_source_identity_with_changed_payload_is_conflict():
 def test_natural_customer_key_is_unique_within_tenant_and_batch_atomic():
     ingestor, repository = make_ingestor()
     payload = (
-        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
-        "crm-1,ACME,Acme Pvt Ltd,Acme,active,INR,Asia/Kolkata\n"
-        "crm-2,acme,Acme Pvt Ltd,Acme Duplicate,active,INR,Asia/Kolkata\n"
-    ).encode()
+        b"source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        b"crm-1,ACME,Acme Pvt Ltd,Acme,active,INR,Asia/Kolkata\n"
+        b"crm-2,acme,Acme Pvt Ltd,Acme Duplicate,active,INR,Asia/Kolkata\n"
+    )
     result = ingestor.import_csv(payload, customer_spec())
     assert result.status == "conflict"
     assert result.inserted == 0
@@ -145,10 +145,10 @@ def test_unknown_field_mapping_is_rejected_before_any_write():
 def test_invalid_row_rejects_entire_file_without_partial_persistence():
     ingestor, repository = make_ingestor()
     payload = (
-        "source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
-        "crm-1,GOOD,Good Pvt Ltd,Good,active,INR,Asia/Kolkata\n"
-        "crm-2,BAD,Bad Pvt Ltd,Bad,not-a-status,INR,Asia/Kolkata\n"
-    ).encode()
+        b"source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n"
+        b"crm-1,GOOD,Good Pvt Ltd,Good,active,INR,Asia/Kolkata\n"
+        b"crm-2,BAD,Bad Pvt Ltd,Bad,not-a-status,INR,Asia/Kolkata\n"
+    )
     result = ingestor.import_csv(payload, customer_spec())
     assert result.status == "rejected"
     assert result.inserted == 0
@@ -197,11 +197,11 @@ def test_contract_import_succeeds_after_customer_exists():
     customer = EXAMPLES["customer"]
     repository.put_many_atomic("tenant_a", [{**customer, "tenant_id": "tenant_a", "_entity_type": "customer"}])
     payload = (
-        "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
-        "recurring_revenue,revenue_period,services,cost_allocation_policy\n"
-        'source-1,customer_001,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
-        '"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\n'
-    ).encode()
+        b"source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
+        b"recurring_revenue,revenue_period,services,cost_allocation_policy\n"
+        b'source-1,customer_001,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
+        b'"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\n'
+    )
     spec = CsvImportSpec(
         entity_type="contract",
         field_mapping={
