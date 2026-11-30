@@ -6,10 +6,8 @@ The server closes over tenant/customer/period context. The model cannot supply a
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -94,7 +92,7 @@ class ReadOnlyInvestigationTools:
                 "created_at_source","updated_at_source","resolved_at","metric","measured_value",
                 "unit","result","breach_duration","ticket_id","contract_id","description","summary",
                 "source","evidence_ids","allocation_policy","included_hours_per_period","included_hours_period",
-                "billing_model","revenue_period","recurring_revenue","currency","services"
+                "billing_model","revenue_period","recurring_revenue","services"
             }}
             # Prompt injection defense: strip control chars and bound all human-supplied text.
             for key in ("description","summary","category","aws_service"):
