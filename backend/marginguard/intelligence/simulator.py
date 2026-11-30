@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 
@@ -12,11 +12,11 @@ D = Decimal
 
 @dataclass(frozen=True)
 class RecoveryScenario:
-    cloud_cost_reduction_pct: Decimal = D(0)
-    labour_hours_reduction_pct: Decimal = D(0)
-    contract_repricing: Decimal = D(0)
-    service_tier_revenue_delta: Decimal = D(0)
-    shared_cost_reallocation_delta: Decimal = D(0)
+    cloud_cost_reduction_pct: Decimal = field(default_factory=lambda: D(0))
+    labour_hours_reduction_pct: Decimal = field(default_factory=lambda: D(0))
+    contract_repricing: Decimal = field(default_factory=lambda: D(0))
+    service_tier_revenue_delta: Decimal = field(default_factory=lambda: D(0))
+    shared_cost_reallocation_delta: Decimal = field(default_factory=lambda: D(0))
 
 
 @dataclass(frozen=True)
