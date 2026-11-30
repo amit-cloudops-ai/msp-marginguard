@@ -14,7 +14,7 @@ The JSON Schema is the structural contract. Rules involving multiple records, un
 
 ## 2. Common envelope
 
-All seven entity families use the following envelope:
+All nine entity families use the following envelope:
 
 | Field | Meaning | Rule |
 |---|---|---|
@@ -52,6 +52,16 @@ Represents the commercial agreement for one customer. Required: customer referen
 - Included hours and overage rate are optional contract terms; they are not actual labour consumption.
 - Effective dates are inclusive calendar dates in the contract's agreed timezone.
 - Contract currency must match its customer reporting currency in v1. Currency conversion is out of scope; do not add unlike currencies.
+
+### Recognized revenue
+
+Represents a recognized one-time, usage, time-and-materials, hybrid-variable or positive adjustment revenue line. Required: customer, optional contract, reporting period, occurrence timestamp, revenue type, positive decimal amount, currency and description.
+
+- Recurring fixed/contract revenue is derived from contract terms and normalized to a monthly reporting amount; do not duplicate that same recurring amount as a revenue ledger line.
+- Variable, usage, time-and-materials, one-time and hybrid-variable amounts are recorded as revenue ledger lines and linked to the customer and, where applicable, contract.
+- Revenue amounts are non-negative. Refunds, credits and negative adjustments are represented by explicit cost/adjustment records with source evidence, never by negative revenue.
+- Revenue currency must match the customer billing currency in v1. No FX conversion.
+- Revenue lines are source-idempotent and immutable; corrections require an auditable adjustment record.
 
 ### Cost
 
@@ -118,6 +128,7 @@ Represents a durable provenance item supporting an entity, metric, alert or agen
 Tenant
   ├── Customer
   │     ├── Contract ─────── SLA Policy
+  │     ├── Revenue (recognized one-time / usage / T&M)
   │     │                      └── SLA Measurement ── Ticket (optional)
   │     ├── Cost (direct)
   │     ├── Labour ───────── Ticket (optional)
