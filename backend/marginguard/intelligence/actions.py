@@ -33,7 +33,7 @@ class ActionCentre:
                confidence: str, limitations: list[str], owner: str, actor_sub: str) -> dict[str, Any]:
         if not all([tenant_id, customer_id, period, title, description, actor_sub]):
             raise ActionError("tenant, customer, period, title, description and actor are required")
-        if not re.fullmatch(r"\\d{4}-(0[1-9]|1[0-2])",period):
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])",period):
             raise ActionError("period must be a valid YYYY-MM month")
         if self.repository.get(tenant_id,"customer",customer_id) is None:
             raise ActionError("customer does not exist in this tenant")
