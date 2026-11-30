@@ -18,7 +18,7 @@ from .errors import IdempotencyConflict, NaturalKeyConflict, RepositoryError
 class Repository(Protocol):
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None: ...
 
-    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]: ...
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 5000) -> list[dict[str, Any]]: ...
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]: ...
 
@@ -83,7 +83,10 @@ class InMemoryRepository:
     def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
-        return [dict(record) for (owner, kind, _), record in self._records.items() if owner == tenant_id and kind == entity_type][:limit]
+        matches = [dict(record) for (owner, kind, _), record in self._records.items() if owner == tenant_id and kind == entity_type]
+        if len(matches) > limit:
+            raise RepositoryError("tenant-scoped record listing exceeded its safety limit")
+        return matches
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any], tuple[str, str, str] | None]] = []
@@ -171,6 +174,8 @@ class DynamoDbRepository:
                 items.extend(json.loads(item["record_json"]) for item in response.get("Items", []))
                 if not response.get("LastEvaluatedKey"):
                     break
+                if len(items) >= limit:
+                    raise RepositoryError("tenant-scoped record listing exceeded its safety limit")
                 request["ExclusiveStartKey"] = response["LastEvaluatedKey"]
         except Exception as exc:
             raise RepositoryError("tenant-scoped record listing failed") from exc
