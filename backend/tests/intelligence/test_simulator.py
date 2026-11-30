@@ -17,8 +17,8 @@ def test_simulator_calculates_recovery_deterministically():
     assert result.gross_profit_delta=="20000.0"
     assert result.input_fingerprint==MarginRecoverySimulator().simulate(currency="INR",revenue="100000",
         cloud_cost="30000",labour_cost="20000",other_direct_cost="5000",
-        scenario=RecoveryScenario(cloud_cost_reduction_pct=D("20"),labour_hours_reduction_pct=D("10"),
-            contract_repricing=D("5000"),service_tier_revenue_delta=D("2000"))).input_fingerprint
+        scenario=RecoveryScenario(cloud_cost_reduction_pct=D(20),labour_hours_reduction_pct=D(10),
+            contract_repricing=D(5000),service_tier_revenue_delta=D(2000))).input_fingerprint
 
 
 @pytest.mark.parametrize("pct",[-1,101])
