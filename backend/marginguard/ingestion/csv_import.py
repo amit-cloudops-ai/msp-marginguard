@@ -100,8 +100,8 @@ class CsvIngestor:
                 raise CsvFormatError("CSV contains too many or duplicate columns")
             if spec.source_id_column not in headers:
                 raise CsvFormatError("configured source ID column is missing")
-            if "tenant_id" in headers and any((row.get("tenant_id") or "").strip() for row in reader):
-                raise CsvFormatError("tenant_id must not be supplied by the uploaded file")
+            if "tenant_id" in headers:
+                raise CsvFormatError("tenant_id column is forbidden; tenant identity comes from authenticated server context")
             reader = csv.DictReader(io.StringIO(decoded, newline=""), strict=True)
             rows = list(reader)
         except csv.Error as exc:
@@ -146,6 +146,7 @@ class CsvIngestor:
                 self._validate_domain(record, spec)
                 if self._reference_validator:
                     self._validate_references(record, spec.tenant_id)
+                record["_entity_type"] = spec.entity_type  # private repository metadata; removed before persistence
                 records.append(record)
             except (ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
                 errors.append(ImportRowError(index, "row", str(exc)[:300]))
@@ -170,6 +171,8 @@ class CsvIngestor:
             raise CsvFormatError("trusted tenant context is required")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", spec.tenant_id):
             raise CsvFormatError("tenant context has an invalid identifier")
+        if not isinstance(spec.field_mapping, dict) or not spec.field_mapping:
+            raise CsvFormatError("an explicit non-empty CSV field mapping is required")
         if not spec.source_system or len(spec.source_system) > 64:
             raise CsvFormatError("source_system must be 1–64 characters")
         if spec.max_rows < 1 or spec.max_rows > MAX_ROWS:
@@ -232,7 +235,7 @@ class CsvIngestor:
                 return None
             if expected in {"array", "object"}:
                 try:
-                    return json.loads(raw, parse_float=Decimal, parse_int=Decimal)
+                    return json.loads(raw)
                 except json.JSONDecodeError as exc:
                     raise ValueError(f"{field_name} must contain valid JSON") from exc
             # Decimal/currency/id references are strings in the canonical schema.
