@@ -19,6 +19,7 @@ from typing import Any
 
 import boto3
 
+from marginguard.api.cost_routes import handle_cost_route
 from marginguard.api.errors import (
     ApiError,
     AuthenticationError,
@@ -136,6 +137,12 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         table, s3, resolver, limiter, _ = _dependencies()
         tenant_id = resolver.resolve(actor, requested_tenant)
         limiter.check(tenant_id)
+        cost_response = handle_cost_route(
+            event, tenant_id=tenant_id, actor_sub=actor,
+            table=table, s3=s3, membership_resolver=resolver,
+        )
+        if cost_response is not None:
+            return cost_response
         content_type = _header(event, "content-type") or ""
         if content_type.split(";", 1)[0].strip().lower() != "text/csv":
             raise UnsupportedMediaType("content-type must be text/csv")
