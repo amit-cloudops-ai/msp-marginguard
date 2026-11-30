@@ -124,7 +124,8 @@ def test_shared_cost_allocation_is_materialized_and_reconciles_exactly():
     allocations = [r for r in repo.list("tenant-a", "cost") if r["id"].startswith("alloc_")]
     assert sum((D(r["amount"]) for r in allocations), D(0)) == D("100.01")
     assert len(allocations) == 2
-    assert allocations[0]["allocation_method"] == "equal_share"
+    assert allocations[0]["allocation_method"] == "manual"
+    assert allocations[0]["allocation_policy"] == "equal_share"
     assert SharedCostAllocationService(repo).allocate(
         tenant_id="tenant-a", shared_cost_id="shared-1", allocation_version="v1",
         weights={"cust-1": "1", "cust-2": "1"}, actor_sub="admin-sub",
