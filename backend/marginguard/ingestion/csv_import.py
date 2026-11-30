@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from .errors import CsvFormatError, IdempotencyConflict, ReferentialIntegrityError
+from .errors import CsvFormatError, IdempotencyConflict, IngestionError, ReferentialIntegrityError, RepositoryError
 from .repository import Repository
 
 ENTITY_TYPES = frozenset({
@@ -82,9 +82,11 @@ class CsvIngestor:
         now = self._now()
         retrieved_at = spec.retrieved_at or now
         try:
-            datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
+            retrieved = datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
+            if retrieved.tzinfo is None:
+                raise ValueError("timezone offset required")
         except ValueError as exc:
-            raise CsvFormatError("retrieved_at must be an RFC 3339 timestamp") from exc
+            raise CsvFormatError("retrieved_at must be an offset-aware RFC 3339 timestamp") from exc
         try:
             decoded = payload.decode("utf-8-sig", errors="strict")
         except UnicodeDecodeError as exc:
@@ -148,13 +150,13 @@ class CsvIngestor:
                     self._validate_references(record, spec.tenant_id)
                 record["_entity_type"] = spec.entity_type  # private repository metadata; removed before persistence
                 records.append(record)
-            except (ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
+            except (IngestionError, ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
                 errors.append(ImportRowError(index, "row", str(exc)[:300]))
         if errors:
             return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "rejected", len(rows), 0, 0, tuple(errors))
         try:
             outcome = self._repository.put_many_atomic(spec.tenant_id, records)
-        except IdempotencyConflict as exc:
+        except (IdempotencyConflict, RepositoryError) as exc:
             return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "conflict", len(rows), 0, 0,
                                    (ImportRowError(0, "source_identity", str(exc)),))
         return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "accepted", len(rows),
@@ -175,7 +177,7 @@ class CsvIngestor:
             raise CsvFormatError("an explicit non-empty CSV field mapping is required")
         if not spec.source_system or len(spec.source_system) > 64:
             raise CsvFormatError("source_system must be 1–64 characters")
-        if spec.max_rows < 1 or spec.max_rows > MAX_ROWS:
+        if isinstance(spec.max_rows, bool) or not isinstance(spec.max_rows, int) or spec.max_rows < 1 or spec.max_rows > MAX_ROWS:
             raise CsvFormatError(f"max_rows must be between 1 and {MAX_ROWS}")
         if not spec.supported_currencies:
             raise CsvFormatError("a non-empty supported currency allowlist is required")
