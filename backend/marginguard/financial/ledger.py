@@ -102,15 +102,15 @@ class CostCorrectionService:
                 "description": f"{label} for {original_cost_id}; correction {correction_id}: {reason}",
                 "_entity_type": "cost",
             }
-        reversal = cost_record(reversal_id, -old_amount, f"{correction_id}:reversal", "Reversal")
-        replacement = cost_record(replacement_id, amount, f"{correction_id}:replacement", "Replacement")
+        reversal = cost_record(reversal_id, -old_amount, f"{original_cost_id}:{correction_id}:reversal", "Reversal")
+        replacement = cost_record(replacement_id, amount, f"{original_cost_id}:{correction_id}:replacement", "Replacement")
         evidence = {
             "schema_version": "1.0", "tenant_id": tenant_id, "id": evidence_id,
             "created_at": now, "updated_at": now,
-            "source": {"system": "margin_guard_cost_correction", "record_id": correction_id, "retrieved_at": now},
+            "source": {"system": "margin_guard_cost_correction", "record_id": f"{original_cost_id}:{correction_id}", "retrieved_at": now},
             "evidence_type": "calculation", "subject_type": "cost", "subject_id": replacement_id,
             "observed_at": now, "captured_at": now, "source_system": "margin_guard_cost_correction",
-            "source_record_id": correction_id, "integrity_status": "verified", "visibility": "tenant",
+            "source_record_id": f"{original_cost_id}:{correction_id}", "integrity_status": "verified", "visibility": "tenant",
             "summary": f"Actor {actor_sub} corrected cost {original_cost_id} from {old_amount} to {amount}. Reason: {reason}",
             "extracted_fields": {
                 "original_cost_id": original_cost_id, "reversed_cost_id": current_cost["id"],
