@@ -201,7 +201,7 @@ def test_cache_prevents_repeat_cost_explorer_calls_and_force_refresh_bypasses_it
 
 
 def test_cache_is_tenant_scoped():
-    service, client, _, _ = make_service()
+    service, client, _, _ = make_service(client=FakeCostExplorer([page(), page()]))
     service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
                  linked_account_ids=(ACCOUNT,))
     service.sync(tenant_id="tenant_b", start="2026-11-01", end="2026-11-02",
@@ -217,7 +217,7 @@ def test_cache_expiry_is_enforced():
 
 
 def test_page_and_record_safety_limits_are_enforced():
-    adapter = CostExplorerAdapter(FakeCostExplorer([page(token="next")]), max_pages=1)
+    adapter = CostExplorerAdapter(FakeCostExplorer([page(token="next"), page(day="2026-11-02")]), max_pages=1)
     with pytest.raises(CostExplorerLimitExceeded, match="page limit"):
         adapter.fetch(start="2026-11-01", end="2026-11-02", linked_account_ids=(ACCOUNT,))
     rows = [page(day=f"2026-11-{day:02d}")["ResultsByTime"][0] for day in (1, 2)]
