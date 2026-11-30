@@ -11,7 +11,7 @@ Last updated: 30 Nov 2026
 
 ## In progress
 - [ ] Integrate ingestion into authenticated API handlers and provisionable infrastructure (without deploying yet)
-- [x] CSV ingestion adapters and tenant-scoped repository adapters implemented; PR CI passed Ruff and all 68 tests
+- [x] CSV ingestion adapters and tenant-scoped repository adapters implemented; PR CI passed Ruff and all 76 tests
 
 ## Blocked / gated
 - [ ] AWS account plan, billing state, credits, service quotas and selected-region/model access: verify only during the approved deployment preflight
