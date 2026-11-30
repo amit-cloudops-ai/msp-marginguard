@@ -31,7 +31,7 @@ Attach this inline policy to the customer role:
 
 ## Customer role trust policy
 
-Replace `<MARGIN_GUARD_AWS_ACCOUNT_ID>`, `<MARGIN_GUARD_LAMBDA_EXECUTION_ROLE_NAME>`, and `<EXTERNAL_ID_FROM_CONNECTION_SETUP>` with the values from the MSP's deployment and the tenant administrator's secure setup process.
+Replace `<MARGIN_GUARD_AWS_ACCOUNT_ID>`, `<MARGIN_GUARD_LAMBDA_EXECUTION_ROLE_NAME>`, and `<EXTERNAL_ID_FROM_CONNECTION_SETUP>` with the values from the MSP's deployment and the tenant administrator's secure setup process. Generate a unique external ID for each tenant/account pair using a cryptographically secure random generator (for example, Python `secrets.token_urlsafe(32)`); do not reuse one external ID across tenants.
 
 ```json
 {
@@ -69,7 +69,7 @@ Temporary STS credentials exist only in memory for the request and are never per
 
 - `PUT /v1/aws/accounts/{accountId}`: tenant_admin only; JSON body `role_arn`, `external_id`.
 - `GET /v1/aws/accounts`: tenant-scoped connection and last-sync status only; external IDs are never returned.
-- `POST /v1/aws/cost-sync`: operator or tenant_admin; body `account_id`, `start`, `end`, optional `force_refresh`; end is exclusive. If a sync returns 409, it includes cost_id, previous_amount and replacement_amount. Apply the tenant_admin correction using that stable source ID, then rerun the sync with force_refresh=true.
+- `POST /v1/aws/cost-sync`: operator or tenant_admin; body `account_id`, `start`, `end`, optional `force_refresh`; end is exclusive. If a sync returns 409, it includes cost_id, previous_amount and replacement_amount. Apply the tenant_admin correction using that stable source ID, then rerun the sync with force_refresh=true. If the original cost had already been allocated, the correction retires the old allocation from profitability; allocate the returned replacement_cost_id again before treating the customer's margin as complete.
 - `POST /v1/costs/{costId}/corrections`: tenant_admin only; append-only reversal/replacement correction with reason and correction ID.
 - `POST /v1/costs/{costId}/allocations`: tenant_admin only; append-only customer allocations and evidence.
 - `POST /v1/customers/{customerId}/profitability/{period}`: operator or tenant_admin; body contains four explicit source-completeness booleans. The actor and manifest are persisted with calculation evidence.
