@@ -9,8 +9,8 @@ import calendar
 import hashlib
 import json
 from dataclasses import asdict, dataclass
-from datetime import date
-from decimal import Decimal
+from datetime import UTC, date, datetime
+from decimal import Context, Decimal, localcontext
 from typing import Any
 
 from marginguard.financial.engine import CALC_VERSION, Completeness, MarginInput, compute_margin
@@ -98,9 +98,10 @@ class ProfitabilityService:
         divisor = {"monthly": D(1), "quarterly": D(3), "annual": D(12)}.get(period)
         if divisor is None:
             raise ValueError("one_time and variable contract revenue require explicit revenue ledger records")
-        monthly = recurring / divisor
-        active_days = D((active_end - active_start).days + 1)
-        return monthly * active_days / D(days)
+        with localcontext(Context(prec=34)):
+            monthly = recurring / divisor
+            active_days = D((active_end - active_start).days + 1)
+            return monthly * active_days / D(days)
 
     def calculate(
         self,
@@ -121,7 +122,7 @@ class ProfitabilityService:
         currency = customer["billing_currency"]
         contracts = [
             row for row in self._repository.list(tenant_id, "contract")
-            if row.get("customer_id") == customer_id and row.get("status") != "draft"
+            if row.get("customer_id") == customer_id and row.get("status") not in {"draft", "paused"}
         ]
         revenue = D(0)
         contract_value = D(0)
@@ -162,6 +163,9 @@ class ProfitabilityService:
         cloud_total = D(0)
         allocation_methods: set[str] = set()
         for cost in all_costs:
+            if cost.get("allocation_scope") in {"shared", "unallocated"} and cost["id"] not in allocated_from:
+                source_ids.add(cost["id"])
+                continue
             if cost.get("allocation_scope") != "customer" or cost.get("customer_id") != customer_id:
                 continue
             source_ids.add(cost["id"])
@@ -233,6 +237,52 @@ class ProfitabilityService:
             source_record_ids=tuple(sorted(source_ids)), calc_version=CALC_VERSION,
             input_fingerprint=fingerprint,
         )
+
+
+    def calculate_and_record(
+        self, *, tenant_id: str, customer_id: str, period: str,
+        completeness: PeriodCompleteness, actor_sub: str,
+    ) -> CustomerProfitability:
+        """Calculate and persist an immutable, idempotent calculation evidence record."""
+        if not actor_sub or not actor_sub.strip():
+            raise ValueError("actor_sub is required for an auditable calculation")
+        result = self.calculate(
+            tenant_id=tenant_id, customer_id=customer_id, period=period,
+            completeness=completeness,
+        )
+        evidence_id = "margin_" + result.input_fingerprint[:40]
+        now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        evidence = {
+            "schema_version": "1.0", "tenant_id": tenant_id, "id": evidence_id,
+            "created_at": now, "updated_at": now,
+            "source": {"system": "margin_guard_financial_engine",
+                       "record_id": result.input_fingerprint, "retrieved_at": now},
+            "evidence_type": "calculation", "subject_type": "margin_result",
+            "subject_id": evidence_id, "observed_at": now, "captured_at": now,
+            "source_system": "margin_guard_financial_engine",
+            "source_record_id": result.input_fingerprint,
+            "integrity_status": "verified", "visibility": "tenant",
+            "summary": (f"Customer profitability {customer_id} for {period}; "
+                        f"calc_version={result.calc_version}; "
+                        f"completeness={result.completeness.value}; actor={actor_sub}"),
+            "extracted_fields": {
+                "calc_version": str(result.calc_version),
+                "input_fingerprint": result.input_fingerprint,
+                "revenue": str(result.revenue) if result.revenue is not None else None,
+                "cloud_cost": str(result.cloud_cost) if result.cloud_cost is not None else None,
+                "labour_cost": str(result.labour_cost) if result.labour_cost is not None else None,
+                "other_direct_cost": str(result.other_direct_cost) if result.other_direct_cost is not None else None,
+                "direct_costs": str(result.direct_costs) if result.direct_costs is not None else None,
+                "gross_profit": str(result.gross_profit) if result.gross_profit is not None else None,
+                "gross_margin_pct": str(result.gross_margin_pct) if result.gross_margin_pct is not None else None,
+                "completeness": result.completeness.value,
+                "missing_components": ",".join(result.missing),
+                "currency": result.currency, "period": period, "actor_sub": actor_sub,
+            },
+            "_entity_type": "evidence",
+        }
+        self._repository.put_many_atomic(tenant_id, [evidence])
+        return result
 
     def trend(
         self, *, tenant_id: str, customer_id: str, periods: tuple[str, ...],
