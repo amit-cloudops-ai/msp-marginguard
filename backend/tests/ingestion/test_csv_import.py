@@ -289,8 +289,8 @@ def test_dynamodb_adapter_uses_tenant_partition_and_atomic_transaction():
     assert result == {"inserted": 1, "duplicates": 0}
     actions = table.meta.client.calls[0]["TransactItems"]
     assert len(actions) == 3
-    assert all(action["Put"]["Item"]["PK"] == "TENANT#tenant_a" for action in actions)
-    assert actions[0]["Put"]["Item"]["SK"].startswith("CUSTOMER#")
+    assert all(action["Put"]["Item"]["PK"]["S"] == "TENANT#tenant_a" for action in actions)
+    assert actions[0]["Put"]["Item"]["SK"]["S"].startswith("CUSTOMER#")
 
 
 def test_dynamodb_adapter_rejects_cross_tenant_write_before_transaction():
