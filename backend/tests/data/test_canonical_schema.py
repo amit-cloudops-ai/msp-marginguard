@@ -59,3 +59,33 @@ def test_canonical_schema_has_tenant_scoped_core_entities():
         required = set(entity["allOf"][0]["required"]) | set(entity["allOf"][1]["required"])
         assert {"schema_version", "tenant_id", "id", "source"} <= required
         assert entity["unevaluatedProperties"] is False
+
+
+def test_schema_rejects_json_numbers_for_money_and_unknown_fields():
+    schema = load_schema()
+    examples = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+    cost = examples["records"]["cost"].copy()
+    cost["amount"] = 42000.25
+    cost_validator = Draft202012Validator(
+        {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/cost"}
+    )
+    assert list(cost_validator.iter_errors(cost))
+
+    customer = examples["records"]["customer"].copy()
+    customer["surprise_field"] = "must not persist"
+    customer_validator = Draft202012Validator(
+        {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/customer"}
+    )
+    assert list(customer_validator.iter_errors(customer))
+
+
+def test_cost_allocation_scope_must_match_customer_and_method():
+    schema = load_schema()
+    examples = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+    cost = examples["records"]["cost"].copy()
+    cost["allocation_scope"] = "shared"
+    cost["allocation_method"] = "direct"
+    validator = Draft202012Validator(
+        {"$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/cost"}
+    )
+    assert list(validator.iter_errors(cost))
