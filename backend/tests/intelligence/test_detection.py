@@ -26,7 +26,7 @@ def populated():
             records.append(row("sla_measurement",f"sla-{month}-{i}",customer_id="c1",policy_id="p1",
                 metric="resolution_time",period=month,measured_value="120",unit="minutes",
                 result="breached" if month=="2026-11" else "met",measured_at=f"{month}-20T00:00:00Z"))
-    records.append(row("contract","contract-1",customer_id="c1",status="active",included_hours_per_period="12",
+    records.append(row("contract","contract-1",customer_id="c1",status="active",service_start="2025-01-01",service_end=None,included_hours_per_period="12",
         included_hours_period="monthly",contract_number="C1"))
     records.append(row("cost","shared-1",period="2026-11",amount="50",currency="INR",cost_category="aws_storage",
         allocation_scope="unallocated",allocation_method="unallocated",customer_id=None,
