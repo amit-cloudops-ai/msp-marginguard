@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from boto3.dynamodb.types import TypeSerializer
 
-from .errors import IdempotencyConflict, RepositoryError
+from .errors import IdempotencyConflict, NaturalKeyConflict, RepositoryError
 
 
 class Repository(Protocol):
@@ -108,7 +108,7 @@ class InMemoryRepository:
             key_digest = natural_key(record, entity_type)
             unique = (tenant_id, entity_type, key_digest) if key_digest else None
             if unique and (unique in self._natural or unique in seen_natural):
-                raise RepositoryError("tenant-scoped natural key already exists")
+                raise NaturalKeyConflict("tenant-scoped natural key already exists")
             if unique:
                 seen_natural.add(unique)
             staged.append((record_key, identity, record, unique))
@@ -194,7 +194,7 @@ class DynamoDbRepository:
                 unique_digest = natural_key(record, entity_type)
                 if unique_digest:
                     if unique_digest in seen_natural:
-                        raise RepositoryError("duplicate natural key within import batch")
+                        raise NaturalKeyConflict("duplicate natural key within import batch")
                     seen_natural.add(unique_digest)
                     unique_key = {"PK": self._pk(tenant_id),
                                   "SK": f"UNIQUE#{entity_type.upper()}#{unique_digest}"}
