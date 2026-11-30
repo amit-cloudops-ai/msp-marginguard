@@ -18,6 +18,8 @@ from .errors import IdempotencyConflict, NaturalKeyConflict, RepositoryError
 class Repository(Protocol):
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None: ...
 
+    def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]: ...
+
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]: ...
 
 
@@ -156,16 +158,23 @@ class DynamoDbRepository:
     def list(self, tenant_id: str, entity_type: str, *, limit: int = 1000) -> list[dict[str, Any]]:
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
+        items: list[dict[str, Any]] = []
+        request: dict[str, Any] = {
+            "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+            "ExpressionAttributeValues": {":pk": self._pk(tenant_id), ":prefix": f"{entity_type.upper()}#"},
+            "Limit": min(limit, 1000),
+            "ConsistentRead": True,
+        }
         try:
-            response = self._table.query(
-                KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
-                ExpressionAttributeValues={":pk": self._pk(tenant_id), ":prefix": f"{entity_type.upper()}#"},
-                Limit=limit,
-                ConsistentRead=True,
-            )
+            while len(items) < limit:
+                response = self._table.query(**request)
+                items.extend(json.loads(item["record_json"]) for item in response.get("Items", []))
+                if not response.get("LastEvaluatedKey"):
+                    break
+                request["ExclusiveStartKey"] = response["LastEvaluatedKey"]
         except Exception as exc:
             raise RepositoryError("tenant-scoped record listing failed") from exc
-        return [json.loads(item["record_json"]) for item in response.get("Items", [])]
+        return items[:limit]
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         if len(records) > 33:
