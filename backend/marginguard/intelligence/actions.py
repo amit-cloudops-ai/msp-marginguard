@@ -49,8 +49,8 @@ class ActionCentre:
             "owner":owner,"status":"PENDING","created_at":now,"updated_at":now,
             "source":{"system":"margin_guard_action_centre","record_id":action_id}}
         try:
-            self.repository.put_many_atomic(tenant_id,[{"_entity_type":"recommendation",**record}])
-            self._audit(tenant_id, action_id, actor_sub, "CREATED", {"status":"PENDING"})
+            audit = self._audit_record(tenant_id, action_id, actor_sub, "CREATED", {"status":"PENDING"}, now)
+            self.repository.put_many_atomic(tenant_id,[{"_entity_type":"recommendation",**record}, audit])
         except Exception as exc:
             raise RepositoryError("recommendation could not be persisted") from exc
         return record
@@ -61,21 +61,26 @@ class ActionCentre:
         current = self.repository.get(tenant_id, "recommendation", action_id)
         if current is None:
             raise ActionError("recommendation does not exist in this tenant")
-        if current.get("status") != "PENDING":
-            raise ActionError("only pending recommendations can be decided")
+        decisions = [row for row in self.repository.list(tenant_id, "recommendation_decision")
+                     if row.get("action_id") == action_id]
+        if decisions:
+            raise ActionError("recommendation already has an immutable decision")
         now = self._now()
-        updated = {**current,"status":decision,"decision_reason":reason,"decided_by":actor_sub,"updated_at":now}
+        decision_id = hashlib.sha256(f"{tenant_id}:{action_id}:{decision}:{actor_sub}:{now}".encode()).hexdigest()[:32]
+        decision_record = {"_entity_type":"recommendation_decision","schema_version":"1.0",
+            "id":decision_id,"tenant_id":tenant_id,"action_id":action_id,"decision":decision,
+            "decision_reason":reason,"decided_by":actor_sub,"created_at":now,
+            "source":{"system":"margin_guard_action_centre","record_id":decision_id}}
+        audit = self._audit_record(tenant_id, action_id, actor_sub, decision, {"reason":reason}, now)
         try:
-            self.repository.put_many_atomic(tenant_id,[{"_entity_type":"recommendation",**updated}])
-            self._audit(tenant_id, action_id, actor_sub, decision, {"reason":reason})
+            self.repository.put_many_atomic(tenant_id,[decision_record,audit])
         except Exception as exc:
             raise RepositoryError("recommendation decision could not be persisted") from exc
-        return updated
+        return {**current,"status":decision,"decision_reason":reason,"decided_by":actor_sub,"updated_at":now}
 
-    def _audit(self, tenant_id: str, action_id: str, actor: str, event: str, details: dict[str, Any]) -> None:
-        now = self._now()
+    def _audit_record(self, tenant_id: str, action_id: str, actor: str, event: str,
+                      details: dict[str, Any], now: str) -> dict[str, Any]:
         event_id = hashlib.sha256(f"{tenant_id}:{action_id}:{actor}:{event}:{now}".encode()).hexdigest()[:32]
-        record = {"_entity_type":"audit_event","schema_version":"1.0","id":event_id,"tenant_id":tenant_id,
+        return {"_entity_type":"audit_event","schema_version":"1.0","id":event_id,"tenant_id":tenant_id,
             "action_id":action_id,"actor_sub":actor,"event":event,"details":details,"created_at":now,
             "source":{"system":"margin_guard_audit","record_id":event_id}}
-        self.repository.put_many_atomic(tenant_id,[record])
