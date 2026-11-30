@@ -23,7 +23,7 @@ OUTPUT_SCHEMA = {
         "overall_confidence":{"enum":["low","medium","high"]},
         "missing_data_warnings":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":300}},
         "findings":{"type":"array","maxItems":12,"items":{
-            "type":"object","required":["title","explanation","severity","confidence","evidence_ids","limitations"],
+            "type":"object","required":["title","explanation","severity","confidence","evidence_ids","limitations","related_rule_ids"],
             "additionalProperties":False,"properties":{
                 "title":{"type":"string","minLength":1,"maxLength":160},
                 "explanation":{"type":"string","minLength":1,"maxLength":1000},
@@ -31,6 +31,7 @@ OUTPUT_SCHEMA = {
                 "confidence":{"enum":["low","medium","high"]},
                 "evidence_ids":{"type":"array","minItems":1,"maxItems":20,"uniqueItems":True,"items":{"type":"string","maxLength":128}},
                 "limitations":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":300}},
+                "related_rule_ids":{"type":"array","maxItems":8,"uniqueItems":true,"items":{"enum":["AWS_COST_SPIKE","LABOUR_HOURS_SPIKE","REPEATED_MAJOR_INCIDENTS","TICKET_VOLUME_GROWTH","SLA_BREACH_CLUSTER","SLA_WORKLOAD_GROWTH","CONTRACT_WORKLOAD_MISMATCH","UNALLOCATED_SHARED_COST"]}},
             }
         }}
     }
