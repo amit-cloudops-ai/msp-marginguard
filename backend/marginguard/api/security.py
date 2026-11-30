@@ -18,12 +18,18 @@ class DynamoDbMembershipResolver:
 
     def role_for(self, subject: str, tenant_id: str) -> str:
         try:
-            response = self._table.query(
-                KeyConditionExpression="PK = :pk AND begins_with(SK, :prefix)",
-                ExpressionAttributeValues={":pk": f"USER#{subject}", ":prefix": "TENANT#"},
-                ConsistentRead=True,
-            )
-            memberships = response.get("Items", [])
+            memberships: list[dict[str, Any]] = []
+            request: dict[str, Any] = {
+                "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+                "ExpressionAttributeValues": {":pk": f"USER#{subject}", ":prefix": "TENANT#"},
+                "ConsistentRead": True,
+            }
+            while True:
+                response = self._table.query(**request)
+                memberships.extend(response.get("Items", []))
+                if not response.get("LastEvaluatedKey"):
+                    break
+                request["ExclusiveStartKey"] = response["LastEvaluatedKey"]
         except Exception as exc:
             raise ServiceUnavailable("tenant role could not be verified") from exc
         membership = next((item for item in memberships if item.get("tenant_id") == tenant_id and item.get("status") == "ACTIVE"), None)
