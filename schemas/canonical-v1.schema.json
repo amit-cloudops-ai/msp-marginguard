@@ -194,10 +194,10 @@
               "type": "string",
               "maxLength": 2000
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "contract": {
       "allOf": [
@@ -333,10 +333,10 @@
               "minimum": 0,
               "maximum": 365
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "cost": {
       "allOf": [
@@ -457,7 +457,6 @@
               "uniqueItems": true
             }
           },
-          "unevaluatedProperties": false,
           "allOf": [
             {
               "if": {
@@ -547,7 +546,8 @@
             }
           ]
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "labour": {
       "allOf": [
@@ -643,10 +643,10 @@
               "type": "string",
               "maxLength": 512
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "ticket": {
       "allOf": [
@@ -762,10 +762,10 @@
               "type": "string",
               "maxLength": 256
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "sla_policy": {
       "allOf": [
@@ -860,10 +860,10 @@
                 "maxLength": 256
               }
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "sla_measurement": {
       "allOf": [
@@ -942,10 +942,10 @@
               },
               "uniqueItems": true
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     },
     "evidence": {
       "allOf": [
@@ -1062,10 +1062,10 @@
                 "audit"
               ]
             }
-          },
-          "unevaluatedProperties": false
+          }
         }
-      ]
+      ],
+      "unevaluatedProperties": false
     }
   }
 }
