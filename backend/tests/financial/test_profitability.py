@@ -65,15 +65,15 @@ def test_customer_profitability_aggregates_contract_aws_labour_and_other_costs()
     result = ProfitabilityService(repo).calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
-    assert result.contract_value == D("12000")
-    assert result.revenue == D("12000")
-    assert result.aws_direct_cost == D("500")
-    assert result.labour_cost == D("200")
-    assert result.other_direct_cost == D("100")
-    assert result.direct_costs == D("800")
-    assert result.gross_profit == D("11200")
-    assert result.gross_margin_pct == D("11200") / D("12000") * D(100)
-    assert result.cost_to_serve == D("800")
+    assert result.contract_value == D(12000)
+    assert result.revenue == D(12000)
+    assert result.aws_direct_cost == D(500)
+    assert result.labour_cost == D(200)
+    assert result.other_direct_cost == D(100)
+    assert result.direct_costs == D(800)
+    assert result.gross_profit == D(11200)
+    assert result.gross_margin_pct == D(11200) / D(12000) * D(100)
+    assert result.cost_to_serve == D(800)
     assert result.completeness.value == "COMPLETE"
     assert len(result.input_fingerprint) == 64
 
@@ -84,7 +84,7 @@ def test_missing_source_completeness_is_not_silently_zero():
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11",
         completeness=PeriodCompleteness(revenue=True),
     )
-    assert result.revenue == D("12000")
+    assert result.revenue == D(12000)
     assert result.cloud_cost is None
     assert result.labour_cost is None
     assert result.other_direct_cost is None
@@ -145,7 +145,7 @@ def test_cost_correction_appends_reversal_replacement_and_evidence():
     )
     assert result["status"] == "applied"
     costs = repo.list("tenant-a", "cost")
-    assert sum((D(r["amount"]) for r in costs if r["customer_id"] == "cust-1"), D(0)) == D("80")
+    assert sum((D(r["amount"]) for r in costs if r["customer_id"] == "cust-1"), D(0)) == D(80)
     evidence = repo.get("tenant-a", "evidence", result["evidence_id"])
     assert evidence["extracted_fields"]["old_amount"] == "100"
     assert evidence["extracted_fields"]["new_amount"] == "80"
@@ -213,7 +213,7 @@ def test_contract_revenue_is_prorated_for_partial_service_month():
     result = ProfitabilityService(repo).calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
-    assert result.revenue == D("12000") * D(15) / D(30)
+    assert result.revenue == D(12000) * D(15) / D(30)
 
 
 def test_non_monthly_variable_contract_revenue_is_incomplete():
@@ -244,7 +244,7 @@ def test_correcting_allocated_aws_cost_retires_old_allocation_until_reallocated(
     before = service.calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
-    assert before.cloud_cost == D("100")
+    assert before.cloud_cost == D(100)
     correction = CostCorrectionService(repo).correct(
         tenant_id="tenant-a", original_cost_id="aws-shared-source",
         replacement_amount="80", reason="AWS revised charge", actor_sub="admin",
@@ -263,8 +263,8 @@ def test_correcting_allocated_aws_cost_retires_old_allocation_until_reallocated(
     after = service.calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
-    assert after.cloud_cost == D("80")
-    assert after.aws_allocated_cost == D("80")
+    assert after.cloud_cost == D(80)
+    assert after.aws_allocated_cost == D(80)
     assert after.completeness.value == "COMPLETE"
 
 
@@ -283,7 +283,7 @@ def test_variable_contract_revenue_is_recognized_from_revenue_ledger():
     result = ProfitabilityService(repo).calculate(
         tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
     )
-    assert result.revenue == D("1500")
+    assert result.revenue == D(1500)
     assert result.completeness.value == "COMPLETE"
     assert "revenue-1" in result.source_record_ids
 
