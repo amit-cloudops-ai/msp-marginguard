@@ -184,11 +184,18 @@ class ProfitabilityService:
             for row in period_costs
         )
         all_costs = [row for row in period_costs if row.get("currency") == currency]
+        evidence_rows = self._repository.list(tenant_id, "evidence")
         correction_rows = [
-            row for row in self._repository.list(tenant_id, "evidence")
+            row for row in evidence_rows
             if row.get("source_system") == "margin_guard_cost_correction"
             and row.get("extracted_fields", {}).get("original_cost_id")
         ]
+        allocation_evidence = [
+            row for row in evidence_rows
+            if row.get("source_system") == "margin_guard_cost_allocation"
+            and row.get("extracted_fields", {}).get("shared_cost_id") in period_cost_ids
+        ]
+        source_ids.update(row["id"] for row in allocation_evidence)
         superseded_cost_ids: set[str] = set()
         period_cost_ids = {row["id"] for row in period_costs}
         for correction in correction_rows:
@@ -238,6 +245,10 @@ class ProfitabilityService:
             from_shared = any(ref.get("system") == "margin_guard_shared_cost" for ref in cost.get("external_refs", []))
             if from_shared:
                 allocation_methods.add(cost.get("allocation_policy", cost.get("allocation_method", "manual")))
+                source_ids.update(
+                    ref["id"] for ref in cost.get("external_refs", [])
+                    if ref.get("system") == "margin_guard_shared_cost"
+                )
             is_aws = bool(cost.get("aws_account_id") or cost.get("aws_service") or cost.get("cost_basis"))
             if cost.get("cost_category") in CLOUD_CATEGORIES or is_aws:
                 cloud_values.append(amount)
