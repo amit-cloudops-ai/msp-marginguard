@@ -165,8 +165,8 @@ def test_arithmetic_uses_fixed_precision_context():
     previous = getcontext().prec
     try:
         getcontext().prec = 6
-        result = compute_margin(mk(revenue=D("1000000"), cloud_cost=D("123456.789123456789"),
-                                  labour_cost=D("0"), other_direct_cost=D("0")))
+        result = compute_margin(mk(revenue=D(1000000), cloud_cost=D("123456.789123456789"),
+                                  labour_cost=D(0), other_direct_cost=D(0)))
         assert result.direct_costs == D("123456.789123456789")
         assert result.gross_profit == D("876543.210876543211")
     finally:
