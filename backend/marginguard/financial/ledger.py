@@ -41,7 +41,7 @@ class CostCorrectionService:
             tenant_id, original_cost_id, reason, actor_sub, correction_id
         )):
             raise ValueError("tenant, source cost, reason, actor and correction ID are required")
-        if len(reason) > 800 or len(correction_id) > 128:
+        if len(reason) > 350 or len(correction_id) > 48:
             raise ValueError("correction reason or ID exceeds its limit")
         original = self._repository.get(tenant_id, "cost", original_cost_id)
         if original is None:
@@ -92,6 +92,7 @@ class CostCorrectionService:
             "occurred_at": current_cost["occurred_at"], "cost_category": current_cost["cost_category"],
             "currency": current_cost["currency"], "allocation_scope": current_cost["allocation_scope"],
             "allocation_method": current_cost["allocation_method"], "allocation_version": f"correction:{correction_id}",
+            "original_cost_id": original_cost_id,
             "description": f"Audited correction {correction_id}: {reason}",
         }
         def cost_record(record_id: str, amount_value: Decimal, source_record_id: str, label: str) -> dict[str, Any]:
@@ -102,7 +103,7 @@ class CostCorrectionService:
                 "description": f"{label} for {original_cost_id}; correction {correction_id}: {reason}",
                 "_entity_type": "cost",
             }
-            for field in ("cost_basis", "aws_account_id", "aws_service", "aws_region", "usage_type"):
+            for field in ("cost_basis", "allocation_policy", "aws_account_id", "aws_service", "aws_region", "usage_type"):
                 if field in current_cost:
                     record[field] = current_cost[field]
             return record
@@ -211,8 +212,9 @@ class SharedCostAllocationService:
                 "customer_id": customer_id, "period": source["period"],
                 "occurred_at": source["occurred_at"], "cost_category": source["cost_category"],
                 "amount": format(share, "f"), "currency": source["currency"],
-                "allocation_scope": "customer", "allocation_method": allocation_method,
-                "allocation_version": allocation_version,
+                "allocation_scope": "customer", "allocation_method": "manual",
+                "allocation_policy": allocation_method, "allocation_version": allocation_version,
+                "original_cost_id": shared_cost_id,
                 "description": f"Allocated from shared cost {shared_cost_id} using approved weights; version {allocation_version}; actor {actor_sub}",
                 "external_refs": [{"system": "margin_guard_shared_cost", "id": shared_cost_id}],
                 "_entity_type": "cost",
