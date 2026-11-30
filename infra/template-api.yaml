@@ -164,7 +164,7 @@ Resources:
           - Sid: DenyInsecureTransport
             Effect: Deny
             Principal: "*"
-            Action: s3:*
+            Action: 's3:*'
             Resource:
               - !GetAtt MarginGuardUploads.Arn
               - !Sub '${MarginGuardUploads.Arn}/*'
