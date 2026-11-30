@@ -394,3 +394,30 @@ def test_all_canonical_entity_types_accept_schema_valid_csv(entity_type):
     assert result.status == "accepted", result.errors
     assert result.inserted == 1
     assert len(repository._records) == 1
+
+
+def test_reference_repository_outage_is_not_misreported_as_invalid_csv():
+    class BrokenReferenceRepository(InMemoryRepository):
+        def get(self, tenant_id, entity_type, record_id):
+            raise RepositoryError("database unavailable")
+
+    repository = BrokenReferenceRepository()
+    ingestor, _ = make_ingestor(repository, RepositoryReferenceValidator(repository))
+    payload = (
+        "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
+        "recurring_revenue,revenue_period,services,cost_allocation_policy\\n"
+        'contract-source,customer-1,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
+        '"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\\n'
+    ).encode()
+    spec = CsvImportSpec(
+        entity_type="contract",
+        field_mapping={
+            "customer_id": "customer_id", "contract_number": "contract_number", "status": "status",
+            "service_start": "service_start", "billing_model": "billing_model", "currency": "currency",
+            "recurring_revenue": "recurring_revenue", "revenue_period": "revenue_period",
+            "services": "services", "cost_allocation_policy": "cost_allocation_policy",
+        },
+        source_system="contracts", source_id_column="source_id", tenant_id="tenant_a",
+    )
+    with pytest.raises(RepositoryError, match="database unavailable"):
+        ingestor.import_csv(payload, spec)
