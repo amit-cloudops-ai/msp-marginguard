@@ -356,7 +356,7 @@ def test_audited_cost_correction_allows_future_sync_and_detects_next_revision():
 
     client = FakeCostExplorer([page(amount="100.00"), page(amount="80.000"), page(amount="90.00"), page(amount="90.00")])
     service, _, repository, _ = make_service(client=client)
-    initial = service.sync(
+    service.sync(
         tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
         linked_account_ids=(ACCOUNT,),
     )
