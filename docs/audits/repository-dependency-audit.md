@@ -32,7 +32,7 @@ The repository is a small foundation, not yet an application. Its current execut
 | AUD-09 | Setup guide still described the repository as private and eligibility as pending; actual repository metadata reports public, and the owner confirmed eligibility/registration in the project conversation. | Medium | Correct stale setup and status statements; keep external confirmation details out of source control. |
 | AUD-10 | ADR-0004 says deploy early, while accepted ADR-0005 explicitly supersedes its timing. | Medium | Keep ADR-0004 as historical record; clarify the supersession in the ADR index/status. |
 | AUD-11 | Synthetic-data spec refers to a generator and ground-truth file that are not in the tracked tree. | Low | Mark both as planned, not implemented. |
-| AUD-12 | Existing CI success belongs to initial `main` commit `7ca81ff`; no CI run yet proves the audit branch. | Medium | Validate the proposed branch through a pull-request CI run before merge. |
+| AUD-12 | Existing CI success belongs to initial `main` commit `7ca81ff`; no CI run yet proves the audit branch. | Medium | Validated on 30 Nov 2026: pull-request CI passed lint and all 41 unit tests on the financial-engine changes. |
 
 ## Dependency policy
 
