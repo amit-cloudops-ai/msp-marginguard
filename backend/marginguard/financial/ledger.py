@@ -53,7 +53,6 @@ class CostCorrectionService:
         old_amount = D(original["amount"])
         if amount == old_amount:
             raise ValueError("replacement amount is unchanged")
-        now = _now(self._clock)
         reversal_id = _stable("costrev", original_cost_id, correction_id)
         replacement_id = _stable("costfix", original_cost_id, correction_id)
         evidence_id = _stable("evidence", original_cost_id, correction_id)
@@ -67,14 +66,30 @@ class CostCorrectionService:
                 "replacement_cost_id": replacement_id, "evidence_id": evidence_id,
                 "status": "already_applied",
             }
+        prior_corrections = [
+            item for item in self._repository.list(tenant_id, "evidence")
+            if item.get("evidence_type") == "calculation"
+            and item.get("extracted_fields", {}).get("original_cost_id") == original_cost_id
+        ]
+        current_cost = original
+        if prior_corrections:
+            latest = max(prior_corrections, key=lambda item: item.get("created_at", ""))
+            current_id = latest.get("extracted_fields", {}).get("replacement_cost_id")
+            current_cost = self._repository.get(tenant_id, "cost", current_id) if current_id else None
+            if current_cost is None:
+                raise ValueError("latest corrected cost record is missing; manual ledger review is required")
+        old_amount = D(current_cost["amount"])
+        if amount == old_amount:
+            raise ValueError("replacement amount is unchanged")
+        now = _now(self._clock)
         common = {
             "schema_version": "1.0", "tenant_id": tenant_id,
             "created_at": now, "updated_at": now,
-            "customer_id": original["customer_id"], "period": original["period"],
-            "occurred_at": original["occurred_at"], "cost_category": original["cost_category"],
-            "currency": original["currency"], "allocation_scope": original["allocation_scope"],
-            "allocation_method": original["allocation_method"], "allocation_version": f"correction:{correction_id}",
-            "cost_basis": original.get("cost_basis", "UnblendedCost"),
+            "customer_id": current_cost["customer_id"], "period": current_cost["period"],
+            "occurred_at": current_cost["occurred_at"], "cost_category": current_cost["cost_category"],
+            "currency": current_cost["currency"], "allocation_scope": current_cost["allocation_scope"],
+            "allocation_method": current_cost["allocation_method"], "allocation_version": f"correction:{correction_id}",
+            "cost_basis": current_cost.get("cost_basis", "UnblendedCost"),
             "description": f"Audited correction {correction_id}: {reason}",
         }
         def cost_record(record_id: str, amount_value: Decimal, source_record_id: str, label: str) -> dict[str, Any]:
@@ -96,8 +111,9 @@ class CostCorrectionService:
             "source_record_id": correction_id, "integrity_status": "verified", "visibility": "tenant",
             "summary": f"Actor {actor_sub} corrected cost {original_cost_id} from {old_amount} to {amount}. Reason: {reason}",
             "extracted_fields": {
-                "original_cost_id": original_cost_id, "reversal_cost_id": reversal_id,
-                "replacement_cost_id": replacement_id, "old_amount": format(old_amount, "f"),
+                "original_cost_id": original_cost_id, "reversed_cost_id": current_cost["id"],
+                "reversal_cost_id": reversal_id, "replacement_cost_id": replacement_id,
+                "old_amount": format(old_amount, "f"),
                 "new_amount": format(amount, "f"), "actor_sub": actor_sub,
             },
             "_entity_type": "evidence",
