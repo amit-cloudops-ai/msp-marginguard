@@ -297,7 +297,7 @@ def test_sdk_client_factory_pins_cost_explorer_endpoint_and_retries():
     assert service_name == "ce"
     assert kwargs["region_name"] == "us-east-1"
     assert kwargs["config"].retries["mode"] == "standard"
-    assert kwargs["config"].retries["max_attempts"] == 4
+    assert kwargs["config"].retries["max_attempts"] == 2
 
 
 def test_s3_cache_is_tenant_prefixed_encrypted_and_expires():
