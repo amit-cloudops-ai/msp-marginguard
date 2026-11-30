@@ -45,8 +45,8 @@ class CostCorrectionService:
         original = self._repository.get(tenant_id, "cost", original_cost_id)
         if original is None:
             raise ValueError("original cost does not exist in this tenant")
-        if original.get("allocation_scope") != "customer" or not original.get("customer_id"):
-            raise ValueError("only customer-attributed cost lines can be corrected in v1")
+        if original.get("allocation_scope") not in {"customer", "shared", "unallocated"}:
+            raise ValueError("original cost has an unsupported allocation scope")
         amount = D(replacement_amount)
         if not amount.is_finite():
             raise ValueError("replacement amount must be finite")
@@ -57,13 +57,23 @@ class CostCorrectionService:
         reversal_id = _stable("costrev", original_cost_id, correction_id)
         replacement_id = _stable("costfix", original_cost_id, correction_id)
         evidence_id = _stable("evidence", original_cost_id, correction_id)
+        existing_evidence = self._repository.get(tenant_id, "evidence", evidence_id)
+        if existing_evidence is not None:
+            fields = existing_evidence.get("extracted_fields", {})
+            if fields.get("old_amount") != str(original["amount"]) or fields.get("new_amount") != format(amount, "f"):
+                raise ValueError("correction ID already exists with different correction values")
+            return {
+                "correction_id": correction_id, "reversal_cost_id": reversal_id,
+                "replacement_cost_id": replacement_id, "evidence_id": evidence_id,
+                "status": "already_applied",
+            }
         common = {
             "schema_version": "1.0", "tenant_id": tenant_id,
             "created_at": now, "updated_at": now,
             "customer_id": original["customer_id"], "period": original["period"],
             "occurred_at": original["occurred_at"], "cost_category": original["cost_category"],
-            "currency": original["currency"], "allocation_scope": "customer",
-            "allocation_method": "manual", "allocation_version": f"correction:{correction_id}",
+            "currency": original["currency"], "allocation_scope": original["allocation_scope"],
+            "allocation_method": original["allocation_method"], "allocation_version": f"correction:{correction_id}",
             "cost_basis": original.get("cost_basis", "UnblendedCost"),
             "description": f"Audited correction {correction_id}: {reason}",
         }
