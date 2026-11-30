@@ -338,6 +338,35 @@
       ],
       "unevaluatedProperties": false
     },
+    "revenue": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": [
+            "customer_id", "contract_id", "period", "occurred_at",
+            "revenue_type", "amount", "currency", "description"
+          ],
+          "properties": {
+            "customer_id": { "$ref": "#/$defs/id" },
+            "contract_id": { "type": ["string", "null"], "$ref": "#/$defs/id" },
+            "period": { "$ref": "#/$defs/period" },
+            "occurred_at": { "$ref": "#/$defs/timestamp" },
+            "revenue_type": {
+              "enum": ["one_time", "usage", "time_and_materials", "hybrid_variable", "adjustment"]
+            },
+            "amount": {
+              "$ref": "#/$defs/positiveDecimal",
+              "description": "Recognized positive revenue amount. Revenue credits/refunds are represented as explicit cost/adjustment records."
+            },
+            "currency": { "$ref": "#/$defs/currency" },
+            "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "invoice_reference": { "type": "string", "maxLength": 128 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
     "cost": {
       "allOf": [
         {
