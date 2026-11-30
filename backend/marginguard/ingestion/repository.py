@@ -36,7 +36,7 @@ def content_hash(record: dict[str, Any]) -> str:
     payload.pop("updated_at", None)
     payload["source"] = {
         key: value for key, value in payload["source"].items()
-        if key not in {"retrieved_at", "import_batch_id"}
+        if key not in {"retrieved_at", "import_batch_id", "uri", "content_hash"}
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
