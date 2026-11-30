@@ -208,3 +208,18 @@ class DynamoDbRepository:
         except Exception as exc:
             raise RepositoryError("atomic tenant-scoped batch persistence failed; retry is safe") from exc
         return {"inserted": inserted, "duplicates": duplicates}
+
+
+class RepositoryReferenceValidator:
+    """Resolve references only inside the caller's authenticated tenant partition."""
+
+    def __init__(self, repository: Repository) -> None:
+        self._repository = repository
+
+    def __call__(self, tenant_id: str, entity_type: str, record_id: str, field_name: str) -> None:
+        if entity_type not in {"customer", "contract", "ticket", "sla_policy", "sla_measurement", "cost", "labour", "evidence"}:
+            raise RepositoryError(f"{field_name} references an unsupported entity type")
+        if self._repository.get(tenant_id, entity_type, record_id) is None:
+            from .errors import ReferentialIntegrityError
+
+            raise ReferentialIntegrityError(f"{field_name} reference does not exist in this tenant")
