@@ -23,7 +23,12 @@ Setup of GitHub + ChatGPT: `docs/GITHUB_AND_CHATGPT_SETUP.md`
 make setup      # create venv, install deps
 make test       # run all tests (financial engine fixtures included)
 make lint
+make infra-lint  # lint SAM/CloudFormation template
 ```
+
+## Authenticated ingestion API
+
+The current API foundation provides `POST /v1/imports/{entityType}` behind a Cognito JWT authorizer. It resolves tenant access from server-side membership records, accepts only server-managed import profiles, and writes through the tenant-scoped DynamoDB/S3 adapters. See `docs/deployment/api-ingestion-deployment.md`. Infrastructure is defined but has not been deployed.
 
 ## Status honesty
 
