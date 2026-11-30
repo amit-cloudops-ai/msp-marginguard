@@ -21,7 +21,7 @@ from .errors import CsvFormatError, IdempotencyConflict, IngestionError, Reposit
 from .repository import Repository, RepositoryReferenceValidator
 
 ENTITY_TYPES = frozenset({
-    "customer", "contract", "cost", "labour", "ticket",
+    "customer", "contract", "revenue", "cost", "labour", "ticket",
     "sla_policy", "sla_measurement", "evidence",
 })
 MAX_UPLOAD_BYTES = 1_000_000
