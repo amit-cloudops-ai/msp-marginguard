@@ -34,6 +34,8 @@ class InMemoryAccountConnectionStore:
     def put(self, tenant_id: str, record: dict[str, Any]) -> None:
         key = (tenant_id, record["account_id"])
         prior = self._items.get(key)
+        if prior is None and len(self.list(tenant_id)) >= 100:
+            raise AccountConnectionError("tenant account connection limit of 100 reached")
         if prior and (prior["role_arn"] != record["role_arn"] or prior["external_id"] != record["external_id"]):
             raise AccountConnectionError("account connection already exists; rotate through an audited workflow")
         self._items[key] = dict(record)
@@ -67,6 +69,8 @@ class DynamoDbAccountConnectionStore:
         return f"AWS_ACCOUNT#{account_id}"
 
     def put(self, tenant_id: str, record: dict[str, Any]) -> None:
+        if len(self.list(tenant_id)) >= 100:
+            raise AccountConnectionError("tenant account connection limit of 100 reached")
         try:
             self._table.put_item(
                 Item={
