@@ -23,8 +23,15 @@ Principle: deterministic services own the facts; the agent investigates the fact
 - Cost allocation, approval status, currency, completeness and source de-duplication are validated before margin aggregation. See `docs/data/canonical-data-model.md`.
 
 ## Tenant isolation
-- tenant_id comes only from the verified Cognito JWT claim.
-- All DynamoDB keys start with `TENANT#<id>`; queries are always scoped by that key.
+- The authenticated Cognito subject is verified, then mapped to an active tenant membership server-side; the browser and uploaded files cannot select a tenant.
+- All DynamoDB keys start with `TENANT#<id>`; every repository read/write is scoped by the tenant derived from verified server context.
+
+## CSV ingestion and persistence
+- Each CSV upload has an explicit entity type and configured column mapping; the importer never guesses columns.
+- The complete file is validated before writes. A single invalid row rejects the whole file.
+- Source IDs are idempotent; changed source content is a conflict rather than an overwrite. Customer, contract, ticket and SLA policy natural keys are tenant-unique.
+- DynamoDB record, idempotency and natural-key markers are committed transactionally. Raw source files can be archived in a private encrypted S3 bucket with a tenant-scoped key.
+- See `docs/data/csv-ingestion-and-persistence.md` for limits, mappings, table contract and API/security requirements.
 - Agent tools receive tenant_id from the server, never from model output.
 
 ## Agent investigation (sequence)
