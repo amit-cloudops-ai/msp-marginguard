@@ -110,6 +110,7 @@ class ReadOnlyInvestigationTools:
                     and r.get("extracted_fields", {}).get("period") == self.context.period]
         ids = [r["id"] for r in evidence]
         self._evidence_ids.update(ids)
+        self._evidence_ids.update(result.source_record_ids)
         return {"period":result.period,"currency":result.currency,"revenue":str(result.revenue) if result.revenue is not None else None,
             "direct_costs":str(result.direct_costs) if result.direct_costs is not None else None,
             "gross_profit":str(result.gross_profit) if result.gross_profit is not None else None,
