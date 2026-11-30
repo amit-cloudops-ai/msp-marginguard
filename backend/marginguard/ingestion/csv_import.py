@@ -156,6 +156,9 @@ class CsvIngestor:
                     self._validate_references(record, spec.tenant_id, spec.entity_type)
                 record["_entity_type"] = spec.entity_type  # private repository metadata; removed before persistence
                 records.append(record)
+            except RepositoryError:
+                # Storage outages are operational failures, not bad user data.
+                raise
             except (IngestionError, ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
                 errors.append(ImportRowError(index, "row", str(exc)[:300]))
         if errors:
