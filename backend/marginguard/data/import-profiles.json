@@ -1,0 +1,178 @@
+{
+  "canonical-csv-v1-customer": {
+    "entity_type": "customer",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_code": "customer_code",
+      "legal_name": "legal_name",
+      "display_name": "display_name",
+      "status": "status",
+      "billing_currency": "billing_currency",
+      "timezone": "timezone"
+    }
+  },
+  "canonical-csv-v1-contract": {
+    "entity_type": "contract",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "contract_number": "contract_number",
+      "status": "status",
+      "service_start": "service_start",
+      "billing_model": "billing_model",
+      "currency": "currency",
+      "recurring_revenue": "recurring_revenue",
+      "revenue_period": "revenue_period",
+      "services": "services",
+      "cost_allocation_policy": "cost_allocation_policy"
+    }
+  },
+  "canonical-csv-v1-cost": {
+    "entity_type": "cost",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "period": "period",
+      "occurred_at": "occurred_at",
+      "cost_category": "cost_category",
+      "amount": "amount",
+      "currency": "currency",
+      "allocation_scope": "allocation_scope",
+      "allocation_method": "allocation_method",
+      "description": "description"
+    }
+  },
+  "canonical-csv-v1-labour": {
+    "entity_type": "labour",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "worker_ref": "worker_ref",
+      "work_date": "work_date",
+      "period": "period",
+      "work_type": "work_type",
+      "hours": "hours",
+      "hourly_rate": "hourly_rate",
+      "currency": "currency",
+      "billable": "billable",
+      "approval_status": "approval_status"
+    }
+  },
+  "canonical-csv-v1-ticket": {
+    "entity_type": "ticket",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "ticket_number": "ticket_number",
+      "status": "status",
+      "priority": "priority",
+      "category": "category",
+      "created_at_source": "created_at_source",
+      "updated_at_source": "updated_at_source",
+      "is_billable": "is_billable"
+    }
+  },
+  "canonical-csv-v1-sla-policy": {
+    "entity_type": "sla_policy",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "contract_id": "contract_id",
+      "policy_name": "policy_name",
+      "metric": "metric",
+      "target_value": "target_value",
+      "unit": "unit",
+      "measurement_window": "measurement_window",
+      "business_calendar": "business_calendar",
+      "timezone": "timezone",
+      "effective_from": "effective_from",
+      "comparison": "comparison"
+    }
+  },
+  "canonical-csv-v1-sla-measurement": {
+    "entity_type": "sla_measurement",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "customer_id": "customer_id",
+      "policy_id": "policy_id",
+      "metric": "metric",
+      "period": "period",
+      "measured_value": "measured_value",
+      "unit": "unit",
+      "result": "result",
+      "measured_at": "measured_at"
+    }
+  },
+  "canonical-csv-v1-evidence": {
+    "entity_type": "evidence",
+    "source_system": "canonical_csv_v1",
+    "source_id_column": "source_id",
+    "supported_currencies": [
+      "INR",
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "field_mapping": {
+      "evidence_type": "evidence_type",
+      "subject_type": "subject_type",
+      "subject_id": "subject_id",
+      "observed_at": "observed_at",
+      "captured_at": "captured_at",
+      "source_system": "source_system",
+      "source_record_id": "source_record_id",
+      "integrity_status": "integrity_status",
+      "visibility": "visibility",
+      "summary": "summary"
+    }
+  }
+}
