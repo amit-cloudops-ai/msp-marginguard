@@ -1,4 +1,4 @@
-from decimal import Decimal as D
+from decimal import Context, Decimal as D, localcontext
 
 import pytest
 
@@ -37,7 +37,9 @@ def test_calculation_does_not_round_money_or_percentage():
     ))
     assert result.direct_costs == D(1)
     assert result.gross_profit == D(2)
-    assert result.gross_margin_pct == D(200) / D(3)
+    with localcontext(Context(prec=34)):
+        expected_margin = D(200) / D(3)
+    assert result.gross_margin_pct == expected_margin
     assert round_for_presentation(result.gross_margin_pct) == D("66.67")
 
 
