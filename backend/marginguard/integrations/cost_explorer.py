@@ -60,6 +60,10 @@ class CostExplorerSyncConflict(CostExplorerError):
     """Previously imported source data changed and needs an explicit correction."""
 
 
+class CostExplorerPersistenceUnavailable(CostExplorerError):
+    """Canonical cost persistence failed; retry unchanged input safely."""
+
+
 class CostCache(Protocol):
     def get(self, key: str, now: datetime, *, tenant_id: str | None = None) -> list[dict[str, Any]] | None: ...
     def put(self, key: str, value: list[dict[str, Any]], expires_at: datetime, *, tenant_id: str | None = None) -> None: ...
@@ -232,13 +236,13 @@ class CostExplorerAdapter:
         pages = 0
         try:
             while True:
+                if pages >= self._max_pages:
+                    raise CostExplorerLimitExceeded("Cost Explorer pagination exceeded configured page limit")
                 request = dict(base_request)
                 if token:
                     request["NextPageToken"] = token
                 response = self._client.get_cost_and_usage(**request)
                 pages += 1
-                if pages > self._max_pages:
-                    raise CostExplorerLimitExceeded("Cost Explorer pagination exceeded configured page limit")
                 results = response.get("ResultsByTime")
                 if not isinstance(results, list):
                     raise CostExplorerUnavailable("Cost Explorer response is missing ResultsByTime")
@@ -260,6 +264,8 @@ class CostExplorerAdapter:
                         if currency not in self._currencies:
                             raise CostExplorerUnavailable(f"unsupported Cost Explorer currency: {currency!r}")
                         identity = f"{day}|{account_id}|{service}|{currency}|{COST_METRIC}"
+                        if not isinstance(period.get("Estimated", False), bool):
+                            raise CostExplorerUnavailable("Cost Explorer Estimated flag must be boolean")
                         rows.append({
                             "day": day,
                             "account_id": account_id,
@@ -329,8 +335,21 @@ class CostExplorerSyncService:
         if rows is None:
             rows = self._adapter.fetch(start=start_day, end=end_day, linked_account_ids=accounts)
 
+        correction_evidence = {
+            item.get("extracted_fields", {}).get("original_cost_id"):
+                item.get("extracted_fields", {}).get("new_amount")
+            for item in self._repository.list(tenant_id, "evidence")
+            if item.get("source_system") == "margin_guard_cost_correction"
+        }
         records: list[dict[str, Any]] = []
+        corrected = 0
         for row in rows:
+            corrected_amount = correction_evidence.get(row["source_record_id"])
+            if corrected_amount is not None:
+                if corrected_amount != row["amount"]:
+                    raise CostExplorerSyncConflict("Cost Explorer source changed again after its last audited correction")
+                corrected += 1
+                continue
             amount = _decimal_amount(row["amount"])
             day = date.fromisoformat(row["day"])
             timestamp = datetime.combine(day, datetime.min.time(), UTC).isoformat().replace("+00:00", "Z")
@@ -371,12 +390,13 @@ class CostExplorerSyncService:
         except IdempotencyConflict as exc:
             raise CostExplorerSyncConflict("existing source line changed; an audited correction is required") from exc
         except RepositoryError as exc:
-            raise CostExplorerSyncConflict(
-                "cost persistence failed or an existing source line changed; "
-                "no automatic financial overwrite was attempted"
+            raise CostExplorerPersistenceUnavailable(
+                "cost persistence failed; no financial overwrite was attempted and retry is safe"
             ) from exc
         except Exception as exc:
-            raise CostExplorerSyncConflict("cost persistence failed; retry is safe for unchanged source lines") from exc
+            raise CostExplorerPersistenceUnavailable(
+                "cost persistence failed; retry is safe for unchanged source lines"
+            ) from exc
 
         if not cache_hit:
             self._cache.put(cache_key, rows, now_utc + self._cache_ttl, tenant_id=tenant_id)
@@ -390,6 +410,7 @@ class CostExplorerSyncService:
             "rows_received": len(rows),
             "inserted": inserted,
             "duplicates": duplicates,
+            "corrected": corrected,
             "unallocated": len(records),
             "currencies": sorted({row["currency"] for row in rows}),
             "estimated_days": sorted({row["day"] for row in rows if row["estimated"]}),
