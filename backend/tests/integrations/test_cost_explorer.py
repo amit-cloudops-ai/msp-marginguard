@@ -348,3 +348,44 @@ def test_s3_cache_does_not_cross_tenant_prefixes():
     assert client.keys[0] != client.keys[1]
     assert client.keys[0].startswith("tenants/tenant_one/")
     assert client.keys[1].startswith("tenants/tenant_two/")
+
+
+def test_audited_cost_correction_allows_future_sync_and_detects_next_revision():
+    from marginguard.financial.ledger import CostCorrectionService
+
+    client = FakeCostExplorer([page(amount="100.00"), page(amount="80.000"), page(amount="90.00"), page(amount="90.00")])
+    service, _, repository, _ = make_service(client=client)
+    initial = service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,),
+    )
+    original_id = next(iter(repository._records.values()))["id"]
+    correction = CostCorrectionService(repository, lambda: NOW).correct(
+        tenant_id="tenant_a", original_cost_id=original_id,
+        replacement_amount="80", reason="AWS revised usage", actor_sub="admin",
+        correction_id="correction-1",
+    )
+    assert correction["status"] == "applied"
+    refreshed = service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,), force_refresh=True,
+    )
+    assert refreshed["corrected"] == 1
+    assert refreshed["inserted"] == 0
+    with pytest.raises(CostExplorerSyncConflict, match="changed again"):
+        service.sync(
+            tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+            linked_account_ids=(ACCOUNT,), force_refresh=True,
+        )
+    CostCorrectionService(repository, lambda: NOW).correct(
+        tenant_id="tenant_a", original_cost_id=original_id,
+        replacement_amount="90", reason="Second AWS revision", actor_sub="admin",
+        correction_id="correction-2",
+    )
+    refreshed_again = service.sync(
+        tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
+        linked_account_ids=(ACCOUNT,), force_refresh=True,
+    )
+    assert refreshed_again["corrected"] == 1
+    costs = repository.list("tenant_a", "cost")
+    assert sum((__import__("decimal").Decimal(row["amount"]) for row in costs), __import__("decimal").Decimal(0)) == __import__("decimal").Decimal("90")
