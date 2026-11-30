@@ -10,6 +10,7 @@ from marginguard.ingestion.repository import InMemoryRepository
 from marginguard.integrations.cost_explorer import (
     COST_METRIC,
     CostExplorerAdapter,
+    build_cost_explorer_client,
     CostExplorerLimitExceeded,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
@@ -277,3 +278,21 @@ def test_tenant_context_and_timezone_aware_clock_are_required():
     with pytest.raises(ValueError, match="offset-aware"):
         service.sync(tenant_id="tenant_a", start="2026-11-01", end="2026-11-02",
                      linked_account_ids=(ACCOUNT,))
+
+
+def test_sdk_client_factory_pins_cost_explorer_endpoint_and_retries():
+    class FakeSession:
+        def __init__(self):
+            self.request = None
+
+        def client(self, service_name, **kwargs):
+            self.request = (service_name, kwargs)
+            return "client"
+
+    session = FakeSession()
+    assert build_cost_explorer_client(session) == "client"
+    service_name, kwargs = session.request
+    assert service_name == "ce"
+    assert kwargs["region_name"] == "us-east-1"
+    assert kwargs["config"].retries["mode"] == "standard"
+    assert kwargs["config"].retries["total_max_attempts"] == 5
