@@ -416,6 +416,11 @@
               ],
               "maxLength": 64
             },
+            "cost_basis": {
+              "type": "string",
+              "enum": ["UnblendedCost", "NetUnblendedCost", "AmortizedCost", "NetAmortizedCost"]
+            },
+            "source_estimated": {"type": "boolean"},
             "aws_account_id": {
               "type": "string",
               "pattern": "^[0-9]{12}$"
