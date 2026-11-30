@@ -49,7 +49,7 @@ class CostCorrectionService:
         if original.get("allocation_scope") not in {"customer", "shared", "unallocated"}:
             raise ValueError("original cost has an unsupported allocation scope")
         if not isinstance(replacement_amount, str):
-            raise ValueError("replacement_amount must be a decimal string")
+            raise TypeError("replacement_amount must be a decimal string")
         try:
             amount = D(replacement_amount)
         except InvalidOperation as exc:
