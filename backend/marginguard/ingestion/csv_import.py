@@ -146,7 +146,7 @@ class CsvIngestor:
                     continue
                 self._validate_domain(record, spec)
                 if self._reference_validator:
-                    self._validate_references(record, spec.tenant_id)
+                    self._validate_references(record, spec.tenant_id, spec.entity_type)
                 record["_entity_type"] = spec.entity_type  # private repository metadata; removed before persistence
                 records.append(record)
             except (IngestionError, ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
@@ -284,7 +284,7 @@ class CsvIngestor:
         if record.get("customer_id") is not None and record.get("allocation_scope") in {"shared", "unallocated"}:
             raise ValueError("shared/unallocated cost cannot be assigned to a customer")
 
-    def _validate_references(self, record: dict[str, Any], tenant_id: str) -> None:
+    def _validate_references(self, record: dict[str, Any], tenant_id: str, entity_type: str) -> None:
         refs = {
             "customer_id": "customer", "contract_id": "contract", "ticket_id": "ticket",
             "policy_id": "sla_policy", "subject_id": record.get("subject_type"),
@@ -310,6 +310,6 @@ class CsvIngestor:
             raise ValueError("SLA policy and measurement must belong to the same customer")
         if ticket and record.get("customer_id") and ticket.get("customer_id") != record["customer_id"]:
             raise ValueError("ticket and referencing record must belong to the same customer")
-        if record.get("entity_type") == "sla_policy" and contract:
+        if entity_type == "sla_policy" and contract:
             if contract.get("customer_id") != record.get("customer_id"):
                 raise ValueError("SLA policy customer must match its contract customer")
