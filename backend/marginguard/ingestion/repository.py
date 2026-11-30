@@ -21,12 +21,14 @@ class Repository(Protocol):
 
 def source_key(record: dict[str, Any]) -> str:
     source = record["source"]
-    raw = "\\0".join((source["system"], source["record_id"], record["id"]))
+    raw = "\\0".join((record["_entity_type"], source["system"], source["record_id"]))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def content_hash(record: dict[str, Any]) -> str:
-    payload = {key: value for key, value in record.items() if key not in {"created_at", "updated_at"}}
+    payload = {key: value for key, value in record.items() if key not in {"id", "_entity_type", "created_at", "updated_at"}}
+    payload["source"] = {key: value for key, value in record["source"].items()
+                         if key not in {"retrieved_at", "import_batch_id"}}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
@@ -37,10 +39,25 @@ class InMemoryRepository:
     def __init__(self) -> None:
         self._records: dict[tuple[str, str, str], dict[str, Any]] = {}
         self._sources: dict[tuple[str, str], tuple[str, str]] = {}
+        self._natural: set[tuple[str, str]] = set()
 
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None:
         record = self._records.get((tenant_id, entity_type, record_id))
         return dict(record) if record is not None else None
+
+    @staticmethod
+    def _natural_key(record: dict[str, Any], entity_type: str) -> str | None:
+        if entity_type == "customer":
+            value = record.get("customer_code")
+            return value.casefold() if value else None
+        if entity_type == "contract":
+            value = record.get("contract_number")
+            return value.casefold() if value else None
+        if entity_type == "ticket":
+            source = record["source"]
+            value = record.get("ticket_number")
+            return f"{source['system']}:{value}".casefold() if value else None
+        return None
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any]]] = []
@@ -64,15 +81,28 @@ class InMemoryRepository:
                     raise IdempotencyConflict("source record changed; use an explicit correction workflow")
                 duplicates += 1
                 continue
-            key = (tenant_id, record["entity_type"], record["id"])
+            entity_type = record["_entity_type"]
+            key = (tenant_id, entity_type, record["id"])
             if key in self._records:
                 raise RepositoryError("record identifier already exists")
-            staged.append((key, identity, dict(record)))
+            canonical = {name: value for name, value in record.items() if name != "_entity_type"}
+            natural = self._natural_key(canonical, entity_type)
+            if natural:
+                natural_key = (tenant_id, f"UNIQUE#{entity_type}#{natural}")
+                if any(existing[1] == natural_key for existing in staged):
+                    raise RepositoryError("duplicate natural key within import batch")
+                if natural_key in self._natural:
+                    raise RepositoryError("tenant-scoped natural key already exists")
+            else:
+                natural_key = None
+            staged.append((key, identity, canonical, natural_key))
             inserted += 1
         # Mutate only after every row has passed all checks: file-level atomicity.
-        for key, identity, record in staged:
+        for key, identity, record, natural_key in staged:
             self._records[key] = record
-            self._sources[identity] = (content_hash(record), record["id"])
+            self._sources[identity] = (content_hash({**record, "_entity_type": key[1]}), record["id"])
+            if natural_key:
+                self._natural.add(natural_key)
         return {"inserted": inserted, "duplicates": duplicates}
 
 
@@ -110,6 +140,8 @@ class DynamoDbRepository:
             for record in records:
                 if record["tenant_id"] != tenant_id:
                     raise RepositoryError("record tenant does not match repository context")
+                entity_type = record["_entity_type"]
+                canonical = {name: value for name, value in record.items() if name != "_entity_type"}
                 idem = source_key(record)
                 digest = content_hash(record)
                 if idem in seen:
@@ -125,18 +157,18 @@ class DynamoDbRepository:
                         raise IdempotencyConflict("source record changed; use an explicit correction workflow")
                     duplicates += 1
                     continue
-                record_key = {"PK": self._pk(tenant_id), "SK": f"{record['entity_type'].upper()}#{record['id']}"}
+                record_key = {"PK": self._pk(tenant_id), "SK": f"{entity_type.upper()}#{canonical['id']}"}
                 writes.extend([
                     {"Put": {
                         "TableName": self._table.name,
-                        "Item": {**record_key, "entity_type": record["entity_type"],
-                                 "record_json": json.dumps(record, sort_keys=True, separators=(",", ":"))},
+                        "Item": {**record_key, "entity_type": entity_type,
+                                 "record_json": json.dumps(canonical, sort_keys=True, separators=(",", ":"))},
                         "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
                     }},
                     {"Put": {
                         "TableName": self._table.name,
-                        "Item": {**idem_key, "content_hash": digest, "record_id": record["id"],
-                                 "entity_type": record["entity_type"]},
+                        "Item": {**idem_key, "content_hash": digest, "record_id": canonical["id"],
+                                 "entity_type": entity_type},
                         "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
                     }},
                 ])
