@@ -39,11 +39,13 @@ class ActionCentre:
             raise ActionError("customer does not exist in this tenant")
         if confidence not in {"low", "medium", "high"}:
             raise ActionError("confidence must be low, medium or high")
-        if not isinstance(evidence_ids, list) or not evidence_ids or any(not isinstance(v,str) or not v for v in evidence_ids) or len(set(evidence_ids)) != len(evidence_ids):
-            raise ActionError("one or more unique evidence IDs are required")
-        if not isinstance(limitations,list) or any(not isinstance(v,str) or not v.strip() for v in limitations):
-            raise ActionError("limitations must be a list of non-empty strings")
-        if not isinstance(owner,str) or not owner.strip():
+        if not isinstance(evidence_ids, list) or not evidence_ids or len(evidence_ids) > 20 or any(not isinstance(v,str) or not v for v in evidence_ids) or len(set(evidence_ids)) != len(evidence_ids):
+            raise ActionError("between one and twenty unique evidence IDs are required")
+        if not isinstance(limitations,list) or len(limitations) > 10 or any(not isinstance(v,str) or not v.strip() or len(v) > 300 for v in limitations):
+            raise ActionError("limitations must contain at most ten non-empty strings of 300 characters")
+        if not isinstance(title,str) or len(title) > 160 or not isinstance(description,str) or len(description) > 1000:
+            raise ActionError("title or description exceeds the allowed length")
+        if not isinstance(owner,str) or not owner.strip() or len(owner) > 128:
             raise ActionError("an accountable owner is required")
         if not isinstance(estimated_impact,dict) or not estimated_impact or estimated_impact.get("currency") not in {"INR","USD","EUR","GBP"}:
             raise ActionError("estimated impact must include a supported currency and decimal impact values")
@@ -70,6 +72,8 @@ class ActionCentre:
         raw = json.dumps([tenant_id, customer_id, period, title, description, sorted(evidence_ids),
             estimated_impact, confidence, sorted(limitations), owner], sort_keys=True, separators=(",", ":"))
         action_id = hashlib.sha256(raw.encode()).hexdigest()[:32]
+        evidence_ids = sorted(evidence_ids)
+        limitations = sorted(limitations)
         record = {"schema_version":"1.0","id":action_id,"tenant_id":tenant_id,"customer_id":customer_id,
             "period":period,"title":title,"description":description,"evidence_ids":evidence_ids,
             "estimated_impact":estimated_impact,"confidence":confidence,"limitations":limitations,
