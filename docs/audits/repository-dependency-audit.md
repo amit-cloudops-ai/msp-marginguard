@@ -5,11 +5,11 @@
 
 ## Executive result
 
-The repository is a small foundation, not yet an application. Its current executable Python surface is limited to the financial engine and its tests. No production runtime dependencies are declared. The declared dependencies are development tools (`pytest`, `ruff`, and `jsonschema` for canonical Draft 2020-12 schema validation). The existing CI run on the initial `main` commit completed successfully, but that run predates this audit branch and does not validate the changes in this branch.
+The repository is an evolving application foundation. Its executable Python surface includes the deterministic financial engine, canonical schema validator, CSV ingestion service, in-memory repository, DynamoDB repository adapter and S3 raw-upload archive adapter. Runtime dependencies are `boto3` (DynamoDB/S3 SDK) and `jsonschema` (canonical Draft 2020-12 validation); development dependencies are `pytest` and `ruff`. Runtime dependency vulnerability/licence review and lockfile generation remain outstanding.
 
 ## Inventory
 
-- Python package source: `backend/marginguard/financial/`
+- Python package source: `backend/marginguard/financial/` and `backend/marginguard/ingestion/`
 - Tests: `backend/tests/financial/test_engine.py`
 - Packaging and tooling: `pyproject.toml`, `Makefile`
 - CI: `.github/workflows/ci.yml`
@@ -21,7 +21,7 @@ The repository is a small foundation, not yet an application. Its current execut
 
 | ID | Finding | Severity | Disposition |
 |---|---|---:|---|
-| AUD-01 | Runtime dependency list is empty; current engine uses only the Python standard library. | Informational | Keep runtime dependencies empty until actual runtime code requires them. |
+| AUD-01 | Runtime dependencies now include boto3 and jsonschema for the implemented DynamoDB/S3 adapters and canonical schema validation. | Medium | Concrete import/use sites and tests exist; complete vulnerability/licence review and pin resolved versions in a lockfile before production release. |
 | AUD-02 | Development dependencies use open-ended lower bounds (`pytest>=8`, `ruff>=0.5`) and are not lockfile-pinned. CI can resolve different versions on different dates. | Medium | Record as a reproducibility gap. Add a lockfile when choosing/standardising the project package manager; do not add an unused dependency manager solely to create a lockfile. |
 | AUD-03 | GitHub Actions uses major-version action tags (`checkout@v4`, `setup-python@v5`) rather than immutable commit SHAs. | Medium | Record supply-chain hardening work; do not invent action SHAs. Pin verified SHAs as a dedicated workflow hardening change. |
 | AUD-04 | Workflow had no explicit least-privilege token permissions or concurrency policy. | Medium | Fix in the CI workflow: read-only contents permission and cancel superseded runs. |
@@ -36,11 +36,11 @@ The repository is a small foundation, not yet an application. Its current execut
 
 ## Dependency policy
 
-1. Do not add runtime libraries for functionality that can be delivered safely with the standard library.
+1. Add a runtime library only with a concrete import/use site, documented reason, licence review, vulnerability review and tests.
 2. Add a production dependency only with a concrete import/use site, a documented reason, licence review, vulnerability review, and tests.
 3. Treat development tools separately from production runtime dependencies.
 4. Introduce a lockfile and hash-verified install strategy when a package manager is selected for the full application; ensure CI installs from that lockfile.
-5. Add automated vulnerability and licence checks when third-party runtime dependencies are introduced. The schema-validation development dependency is covered by CI tests; it is not a runtime dependency.
+5. Add automated vulnerability and licence checks now that third-party runtime dependencies exist; these checks are not yet implemented.
 6. Avoid claiming the current repository is dependency-free: the development toolchain has third-party dependencies, including transitive dependencies.
 
 ## CI and repository hardening applied in this audit
@@ -50,6 +50,7 @@ The repository is a small foundation, not yet an application. Its current execut
 - Setup guide and status corrected to match the repository's actual state and confirmed project facts.
 - ADR index corrected.
 - Financial engine contract and regression tests expanded.
+- CSV ingestion, DynamoDB/S3 adapters and their runtime dependencies added; this audit must be rerun against the merged application code.
 
 ## Not covered / next audit boundary
 
