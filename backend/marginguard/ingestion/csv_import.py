@@ -17,6 +17,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import CsvFormatError, IdempotencyConflict, IngestionError, RepositoryError
 from .repository import Repository, RepositoryReferenceValidator
+from .archive import S3RawUploadArchive
 
 ENTITY_TYPES = frozenset({
     "customer", "contract", "cost", "labour", "ticket",
@@ -58,6 +59,8 @@ class CsvImportResult:
     inserted: int
     duplicates: int
     errors: tuple[ImportRowError, ...] = field(default_factory=tuple)
+    file_sha256: str | None = None
+    archive_uri: str | None = None
 
 
 class CsvIngestor:
@@ -68,16 +71,19 @@ class CsvIngestor:
         repository: Repository,
         reference_validator: Callable[[str, str, str, str], dict[str, Any]] | None = None,
         clock: Callable[[], datetime] | None = None,
+        archive: S3RawUploadArchive | None = None,
     ) -> None:
         Draft202012Validator.check_schema(schema)
         self._schema = schema
         self._repository = repository
         self._reference_validator = reference_validator or RepositoryReferenceValidator(repository)
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._archive = archive
 
     def import_csv(self, payload: bytes, spec: CsvImportSpec) -> CsvImportResult:
         self._validate_spec(payload, spec)
         batch_id = str(uuid.uuid4())
+        file_sha256 = hashlib.sha256(payload).hexdigest()
         now = self._now()
         retrieved_at = spec.retrieved_at or now
         try:
@@ -152,14 +158,27 @@ class CsvIngestor:
             except (IngestionError, ValueError, TypeError, InvalidOperation, ZoneInfoNotFoundError) as exc:
                 errors.append(ImportRowError(index, "row", str(exc)[:300]))
         if errors:
-            return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "rejected", len(rows), 0, 0, tuple(errors))
+            return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "rejected", len(rows), 0, 0,
+                                   tuple(errors), file_sha256)
+        archive_uri = None
+        if self._archive:
+            try:
+                archive_uri = self._archive.archive(spec.tenant_id, batch_id, payload, file_sha256)
+            except IngestionError:
+                raise
+            except Exception as exc:
+                raise CsvFormatError("source archive failed; no canonical records were persisted") from exc
+        for record in records:
+            record["source"]["content_hash"] = file_sha256
+            if archive_uri:
+                record["source"]["uri"] = archive_uri
         try:
             outcome = self._repository.put_many_atomic(spec.tenant_id, records)
         except (IdempotencyConflict, RepositoryError) as exc:
             return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "conflict", len(rows), 0, 0,
-                                   (ImportRowError(0, "source_identity", str(exc)),))
+                                   (ImportRowError(0, "source_identity", str(exc)),), file_sha256, archive_uri)
         return CsvImportResult(spec.entity_type, spec.tenant_id, batch_id, "accepted", len(rows),
-                               outcome["inserted"], outcome["duplicates"])
+                               outcome["inserted"], outcome["duplicates"], (), file_sha256, archive_uri)
 
     def _validate_spec(self, payload: bytes, spec: CsvImportSpec) -> None:
         if not isinstance(payload, bytes) or len(payload) > MAX_UPLOAD_BYTES:
