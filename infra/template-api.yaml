@@ -175,7 +175,7 @@ Resources:
   MarginGuardApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: backend/
+      CodeUri: ../backend/
       Handler: marginguard.api.handler.lambda_handler
       Description: Authenticated, tenant-scoped CSV ingestion endpoint
       ReservedConcurrentExecutions: 2
