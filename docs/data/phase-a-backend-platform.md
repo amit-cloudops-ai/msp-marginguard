@@ -75,5 +75,5 @@ A trusted operator/admin submits four explicit completeness flags to `POST /v1/c
 - Manual/weighted allocation inputs are supplied by an authorized tenant admin. Usage/revenue weight calculation and source-data validation should be connected to upstream usage/revenue evidence before automating those weights.
 - Shared-cost allocation materializes customer rows but does not mutate or close the original shared source record.
 - Account connection rotation/offboarding requires a separate audited workflow.
-- DynamoDB query limits and single-table access patterns still need load testing against production-like record volumes.
+- Tenant-scoped DynamoDB entity listings are paginated and fail closed above 5,000 records rather than silently truncating. This is a v1 safety ceiling, not a high-volume query design; a period-keyed access pattern/GSI and load testing are required before large tenants exceed it.
 - Cross-account role trust, live Cost Explorer responses, S3 cache IAM and deployed API behavior remain unverified until the owner approves the AWS preflight.
