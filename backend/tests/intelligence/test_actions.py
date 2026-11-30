@@ -16,7 +16,7 @@ def record(entity, rid):
 
 def test_recommendation_requires_tenant_evidence_and_human_decision_is_immutable():
     repo=InMemoryRepository()
-    repo.put_many_atomic("t1",[record("evidence","ev1")])
+    repo.put_many_atomic("t1",[record("customer","c1"),record("evidence","ev1")])
     now=[datetime(2026,11,30,tzinfo=UTC)]
     centre=ActionCentre(repo,lambda:now[0])
     action=centre.create(tenant_id="t1",customer_id="c1",period="2026-11",title="Review cloud spend",
@@ -34,6 +34,7 @@ def test_recommendation_requires_tenant_evidence_and_human_decision_is_immutable
 
 def test_recommendation_rejects_cross_tenant_or_missing_evidence():
     centre=ActionCentre(InMemoryRepository())
+    centre.repository.put_many_atomic("t1",[{"_entity_type":"customer","schema_version":"1.0","tenant_id":"t1","id":"c1","created_at":"2026-11-30T00:00:00Z","updated_at":"2026-11-30T00:00:00Z","source":{"system":"fixture","record_id":"c1"}}])
     with pytest.raises(ActionError,match="evidence ID"):
         centre.create(tenant_id="t1",customer_id="c1",period="2026-11",title="Test",
             description="Test",evidence_ids=["not-here"],estimated_impact={},confidence="low",
