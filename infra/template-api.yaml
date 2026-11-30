@@ -255,6 +255,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        AllocateSharedCost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/costs/{costId}/allocations
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
         CustomerProfitability:
           Type: HttpApi
           Properties:
