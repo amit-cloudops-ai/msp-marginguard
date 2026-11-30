@@ -12,6 +12,7 @@ def event(method,path,params=None,body=None):
 
 def test_findings_route_is_tenant_scoped_and_returns_deterministic_findings(monkeypatch):
     repo=InMemoryRepository()
+    repo.put_many_atomic("t1",[{"_entity_type":"customer","schema_version":"1.0","tenant_id":"t1","id":"c1","created_at":"2026-11-30T00:00:00Z","updated_at":"2026-11-30T00:00:00Z","source":{"system":"fixture","record_id":"c1"}}])
     table=object()
     # Replace the DynamoDB adapter at the route boundary with a tenant-scoped test repository.
     import marginguard.ingestion
