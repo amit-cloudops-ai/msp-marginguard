@@ -11,7 +11,7 @@ from typing import Any
 import boto3
 
 from marginguard.api.errors import AuthorizationError, RequestError
-from marginguard.financial.ledger import CostCorrectionService
+from marginguard.financial.ledger import CostCorrectionService, SharedCostAllocationService
 from marginguard.financial.profitability import PeriodCompleteness, ProfitabilityService
 from marginguard.ingestion.repository import DynamoDbRepository
 from marginguard.integrations.aws_account_connections import (
@@ -122,6 +122,28 @@ def handle_cost_route(
                 "last_sync_error_code": item.get("last_sync_error_code"),
             } for item in connections],
         })
+
+    if method == "POST" and path.startswith("/v1/costs/") and path.endswith("/allocations"):
+        if membership_resolver.role_for(actor_sub, tenant_id) != "tenant_admin":
+            raise AuthorizationError("tenant_admin role is required to allocate shared costs")
+        cost_id = (event.get("pathParameters") or {}).get("costId", "")
+        if not cost_id:
+            raise RequestError("costId is required")
+        payload = _json_body(event)
+        if set(payload) != {"allocation_version", "allocation_method", "weights"}:
+            raise RequestError("body must contain allocation_version, allocation_method and weights")
+        if not isinstance(payload["weights"], dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in payload["weights"].items()):
+            raise RequestError("weights must map customer IDs to decimal strings")
+        try:
+            result = SharedCostAllocationService(repository).allocate(
+                tenant_id=tenant_id, shared_cost_id=cost_id,
+                allocation_version=payload["allocation_version"],
+                allocation_method=payload["allocation_method"],
+                weights=payload["weights"], actor_sub=actor_sub,
+            )
+        except ValueError as exc:
+            raise RequestError(str(exc)) from exc
+        return _response(201 if result["inserted"] else 200, result)
 
     if method == "POST" and path.startswith("/v1/costs/") and path.endswith("/corrections"):
         if membership_resolver.role_for(actor_sub, tenant_id) != "tenant_admin":
