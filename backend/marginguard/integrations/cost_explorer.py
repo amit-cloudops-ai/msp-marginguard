@@ -335,18 +335,23 @@ class CostExplorerSyncService:
         if rows is None:
             rows = self._adapter.fetch(start=start_day, end=end_day, linked_account_ids=accounts)
 
-        correction_evidence = {
-            item.get("extracted_fields", {}).get("original_cost_id"):
-                item.get("extracted_fields", {}).get("new_amount")
-            for item in self._repository.list(tenant_id, "evidence")
+        correction_records = [
+            item for item in self._repository.list(tenant_id, "evidence")
             if item.get("source_system") == "margin_guard_cost_correction"
-        }
+        ]
+        correction_evidence: dict[str, str] = {}
+        for item in sorted(correction_records, key=lambda row: (row.get("created_at", ""), row.get("source_record_id", ""))):
+            fields = item.get("extracted_fields", {})
+            original_id = fields.get("original_cost_id")
+            new_amount = fields.get("new_amount")
+            if original_id and new_amount is not None:
+                correction_evidence[original_id] = new_amount
         records: list[dict[str, Any]] = []
         corrected = 0
         for row in rows:
             corrected_amount = correction_evidence.get(row["source_record_id"])
             if corrected_amount is not None:
-                if corrected_amount != row["amount"]:
+                if Decimal(corrected_amount) != Decimal(row["amount"]):
                     raise CostExplorerSyncConflict("Cost Explorer source changed again after its last audited correction")
                 corrected += 1
                 continue
