@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from .errors import AuthorizationError, RateLimitExceeded
+from .errors import AuthorizationError, RateLimitExceeded, ServiceUnavailable
 
 
 class MembershipResolver(Protocol):
@@ -33,7 +33,7 @@ class DynamoDbMembershipResolver:
                     break
                 query["ExclusiveStartKey"] = response["LastEvaluatedKey"]
         except Exception as exc:
-            raise AuthorizationError("tenant membership could not be verified") from exc
+            raise ServiceUnavailable("tenant membership could not be verified") from exc
         memberships = [
             item for item in items
             if item.get("status") == "ACTIVE" and item.get("tenant_id")
@@ -88,4 +88,4 @@ class DynamoDbRateLimiter:
         except Exception as exc:
             if exc.__class__.__name__ == "ConditionalCheckFailedException":
                 raise RateLimitExceeded("tenant request quota exceeded") from exc
-            raise AuthorizationError("tenant request quota could not be checked") from exc
+            raise ServiceUnavailable("tenant request quota could not be checked") from exc
