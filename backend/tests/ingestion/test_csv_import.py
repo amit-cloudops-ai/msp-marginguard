@@ -404,11 +404,11 @@ def test_reference_repository_outage_is_not_misreported_as_invalid_csv():
     repository = BrokenReferenceRepository()
     ingestor, _ = make_ingestor(repository, RepositoryReferenceValidator(repository))
     payload = (
-        "source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
-        "recurring_revenue,revenue_period,services,cost_allocation_policy\\n"
-        'contract-source,customer-1,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
-        '"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\\n'
-    ).encode()
+        b"source_id,customer_id,contract_number,status,service_start,billing_model,currency,"
+        b"recurring_revenue,revenue_period,services,cost_allocation_policy\\n"
+        b'contract-source,customer-1,MSP-1,active,2026-01-01,fixed,INR,1000.00,monthly,'
+        b'"[{""service_code"":""CLOUD"",""name"":""Cloud""}]",direct_only\\n'
+    )
     spec = CsvImportSpec(
         entity_type="contract",
         field_mapping={
