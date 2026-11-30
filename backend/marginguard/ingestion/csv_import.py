@@ -66,7 +66,7 @@ class CsvIngestor:
         *,
         schema: dict[str, Any],
         repository: Repository,
-        reference_validator: Callable[[str, str, str, str], None] | None = None,
+        reference_validator: Callable[[str, str, str, str], dict[str, Any]] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         Draft202012Validator.check_schema(schema)
@@ -289,7 +289,27 @@ class CsvIngestor:
             "customer_id": "customer", "contract_id": "contract", "ticket_id": "ticket",
             "policy_id": "sla_policy", "subject_id": record.get("subject_type"),
         }
+        resolved: dict[str, dict[str, Any]] = {}
         for field_name, entity_type in refs.items():
             value = record.get(field_name)
             if value and entity_type:
-                self._reference_validator(tenant_id, entity_type, value, field_name)
+                resolved[field_name] = self._reference_validator(tenant_id, entity_type, value, field_name)
+
+        customer = resolved.get("customer_id")
+        contract = resolved.get("contract_id")
+        policy = resolved.get("policy_id")
+        ticket = resolved.get("ticket_id")
+        if customer:
+            expected_currency = customer.get("billing_currency")
+            actual_currency = record.get("currency") or record.get("billing_currency")
+            if actual_currency and expected_currency and actual_currency != expected_currency:
+                raise ValueError("record currency must match the referenced customer billing currency in v1")
+        if contract and record.get("customer_id") and contract.get("customer_id") != record["customer_id"]:
+            raise ValueError("contract and record must belong to the same customer")
+        if policy and record.get("customer_id") and policy.get("customer_id") != record["customer_id"]:
+            raise ValueError("SLA policy and measurement must belong to the same customer")
+        if ticket and record.get("customer_id") and ticket.get("customer_id") != record["customer_id"]:
+            raise ValueError("ticket and referencing record must belong to the same customer")
+        if record.get("entity_type") == "sla_policy" and contract:
+            if contract.get("customer_id") != record.get("customer_id"):
+                raise ValueError("SLA policy customer must match its contract customer")
