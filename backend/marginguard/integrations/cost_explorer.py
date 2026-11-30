@@ -87,7 +87,7 @@ class InMemoryCostCache:
 
 def _iso_day(value: date | str, field: str) -> str:
     if isinstance(value, datetime):
-        raise ValueError(f"{field} must be a date, not datetime")
+        raise TypeError(f"{field} must be a date, not datetime")
     try:
         parsed = value if isinstance(value, date) else date.fromisoformat(value)
     except (TypeError, ValueError) as exc:
@@ -259,7 +259,7 @@ class CostExplorerAdapter:
                         currency = metric.get("Unit")
                         if currency not in self._currencies:
                             raise CostExplorerUnavailable(f"unsupported Cost Explorer currency: {currency!r}")
-                        identity = "|".join((day, account_id, service, currency, COST_METRIC))
+                        identity = f"{day}|{account_id}|{service}|{currency}|{COST_METRIC}"
                         rows.append({
                             "day": day,
                             "account_id": account_id,
