@@ -8,13 +8,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-
-import boto3
-from botocore.config import Config
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
+
+import boto3
+from botocore.config import Config
 
 from marginguard.ingestion.errors import RepositoryError
 
