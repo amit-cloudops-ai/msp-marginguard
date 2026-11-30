@@ -71,7 +71,6 @@ A trusted operator/admin submits four explicit completeness flags to `POST /v1/c
 
 ## Explicit Phase A limitations / follow-on gates
 
-- One-time and variable revenue need a first-class revenue ledger/import profile before those billing models can produce complete revenue.
 - The completeness manifest is currently asserted by an authenticated operator/admin and recorded in evidence. A dedicated period-close workflow with source reconciliation is a future enhancement.
 - Manual/weighted allocation inputs are supplied by an authorized tenant admin. Usage/revenue weight calculation and source-data validation should be connected to upstream usage/revenue evidence before automating those weights.
 - Shared-cost allocation materializes customer rows but does not mutate or close the original shared source record.
