@@ -285,3 +285,36 @@ def test_variable_contract_revenue_is_recognized_from_revenue_ledger():
     assert result.revenue == D("1500")
     assert result.completeness.value == "COMPLETE"
     assert "revenue-1" in result.source_record_ids
+
+
+def test_negative_shared_aws_credit_allocates_and_reconciles():
+    repo = seed()
+    repo.put_many_atomic("tenant-a", [cost(
+        repo, "aws-credit", "-20.00", scope="unallocated", customer_id=None,
+        category="credit", aws_account_id="123456789012", aws_service="Amazon EC2",
+        cost_basis="UnblendedCost",
+    )])
+    result = SharedCostAllocationService(repo).allocate(
+        tenant_id="tenant-a", shared_cost_id="aws-credit", allocation_version="credit-v1",
+        allocation_method="equal_share", weights={"cust-1": "1"}, actor_sub="admin",
+    )
+    assert D(result["allocated_amount"]) == D("-20.00")
+    rows = [row for row in repo.list("tenant-a", "cost") if row["id"].startswith("alloc_")]
+    assert rows[0]["amount"] == "-20.00"
+    assert rows[0]["cost_category"] == "credit"
+
+
+def test_cross_currency_direct_cost_marks_customer_period_incomplete():
+    repo = seed()
+    repo.put_many_atomic("tenant-a", [record(
+        "cost", "eur-cost", customer_id="cust-1", period="2026-11",
+        occurred_at="2026-11-01T00:00:00Z", cost_category="software",
+        amount="50", currency="EUR", allocation_scope="customer",
+        allocation_method="direct", description="foreign currency cost",
+    )])
+    result = ProfitabilityService(repo).calculate(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11", completeness=complete()
+    )
+    assert result.cloud_cost is None
+    assert result.other_direct_cost is None
+    assert "other_direct_cost" in result.missing
