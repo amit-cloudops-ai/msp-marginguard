@@ -6,7 +6,10 @@ import pytest
 
 from marginguard.intelligence.evaluation import EvaluationFailure, evaluate_investigation
 from marginguard.intelligence.investigation import (
-    InvestigationContext, InvestigationError, OUTPUT_SCHEMA, ReadOnlyInvestigationTools,
+    OUTPUT_SCHEMA,
+    InvestigationContext,
+    InvestigationError,
+    ReadOnlyInvestigationTools,
     StrandsMarginInvestigator,
 )
 
