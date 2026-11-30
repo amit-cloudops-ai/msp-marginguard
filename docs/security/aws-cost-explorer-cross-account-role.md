@@ -69,7 +69,7 @@ Temporary STS credentials exist only in memory for the request and are never per
 
 - `PUT /v1/aws/accounts/{accountId}`: tenant_admin only; JSON body `role_arn`, `external_id`.
 - `GET /v1/aws/accounts`: tenant-scoped connection and last-sync status only; external IDs are never returned.
-- `POST /v1/aws/cost-sync`: operator or tenant_admin; body `account_id`, `start`, `end`, optional `force_refresh`; end is exclusive.
+- `POST /v1/aws/cost-sync`: operator or tenant_admin; body `account_id`, `start`, `end`, optional `force_refresh`; end is exclusive. If a sync returns 409, it includes cost_id, previous_amount and replacement_amount. Apply the tenant_admin correction using that stable source ID, then rerun the sync with force_refresh=true.
 - `POST /v1/costs/{costId}/corrections`: tenant_admin only; append-only reversal/replacement correction with reason and correction ID.
 - `POST /v1/costs/{costId}/allocations`: tenant_admin only; append-only customer allocations and evidence.
 - `POST /v1/customers/{customerId}/profitability/{period}`: operator or tenant_admin; body contains four explicit source-completeness booleans. The actor and manifest are persisted with calculation evidence.
