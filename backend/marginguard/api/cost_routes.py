@@ -261,7 +261,10 @@ def handle_cost_route(
             })
             return _response(409, {
                 "account_id": account_id, "status": "correction_required",
-                "error": "existing cost data changed; apply an audited correction before retrying",
+                "cost_id": getattr(exc, "source_record_id", None),
+                "previous_amount": getattr(exc, "previous_amount", None),
+                "replacement_amount": getattr(exc, "new_amount", None),
+                "error": "existing cost data changed; POST an audited correction for cost_id before retrying",
             })
         except Exception as exc:  # noqa: BLE001
             code = (
