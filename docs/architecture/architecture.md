@@ -16,6 +16,12 @@ flowchart LR
 
 Principle: deterministic services own the facts; the agent investigates the facts; a human authorizes actions.
 
+## Canonical domain records
+- The formal v1 JSON Schema is `schemas/canonical-v1.schema.json`; examples are in `schemas/examples/`.
+- Customer, contract, cost, labour, ticket, SLA policy/measurement and evidence records share a tenant-scoped envelope and source provenance.
+- CSV and AWS Cost Explorer adapters normalize into canonical records before calculations or agent access. Provider field names do not enter domain logic.
+- Cost allocation, approval status, currency, completeness and source de-duplication are validated before margin aggregation. See `docs/data/canonical-data-model.md`.
+
 ## Tenant isolation
 - tenant_id comes only from the verified Cognito JWT claim.
 - All DynamoDB keys start with `TENANT#<id>`; queries are always scoped by that key.
