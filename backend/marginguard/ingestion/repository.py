@@ -1,13 +1,13 @@
 """Tenant-scoped repositories with atomic source-idempotency writes.
 
-The DynamoDB adapter expects a table with string partition/sort keys named PK/SK.
-It does not create or modify AWS resources. Provisioning belongs to reviewed IaC.
+DynamoDB table contract: string partition/sort keys named PK/SK. Each import row
+writes a canonical record, source-idempotency marker and (where applicable)
+natural-key marker in one transaction. No AWS resources are provisioned here.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
 from typing import Any, Protocol
 
 from .errors import IdempotencyConflict, RepositoryError
@@ -19,6 +19,10 @@ class Repository(Protocol):
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]: ...
 
 
+def _canonical(record: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in record.items() if key != "_entity_type"}
+
+
 def source_key(record: dict[str, Any]) -> str:
     source = record["source"]
     raw = "\\0".join((record["_entity_type"], source["system"], source["record_id"]))
@@ -26,88 +30,98 @@ def source_key(record: dict[str, Any]) -> str:
 
 
 def content_hash(record: dict[str, Any]) -> str:
-    payload = {key: value for key, value in record.items() if key not in {"id", "_entity_type", "created_at", "updated_at"}}
-    payload["source"] = {key: value for key, value in record["source"].items()
-                         if key not in {"retrieved_at", "import_batch_id"}}
+    payload = _canonical(record)
+    payload.pop("id", None)
+    payload.pop("created_at", None)
+    payload.pop("updated_at", None)
+    payload["source"] = {
+        key: value for key, value in payload["source"].items()
+        if key not in {"retrieved_at", "import_batch_id"}
+    }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def natural_key(record: dict[str, Any], entity_type: str) -> str | None:
+    """Return a stable tenant-local unique key where the canonical contract defines one."""
+    if entity_type == "customer":
+        value = record.get("customer_code")
+        parts = (value.casefold(),) if value else ()
+    elif entity_type == "contract":
+        value = record.get("contract_number")
+        parts = (value.casefold(),) if value else ()
+    elif entity_type == "ticket":
+        value = record.get("ticket_number")
+        parts = (record["source"]["system"].casefold(), value.casefold()) if value else ()
+    elif entity_type == "sla_policy":
+        if not record.get("policy_name") or not record.get("contract_id"):
+            return None
+        parts = (record["contract_id"], record["policy_name"].casefold(), record["effective_from"])
+    else:
+        return None
+    if not parts:
+        return None
+    return hashlib.sha256("\\0".join(parts).encode("utf-8")).hexdigest()
+
+
 class InMemoryRepository:
-    """Deterministic repository for tests and local adapter development."""
+    """Deterministic test repository with file-level atomicity and tenant isolation."""
 
     def __init__(self) -> None:
         self._records: dict[tuple[str, str, str], dict[str, Any]] = {}
         self._sources: dict[tuple[str, str], tuple[str, str]] = {}
-        self._natural: set[tuple[str, str]] = set()
+        self._natural: set[tuple[str, str, str]] = set()
 
     def get(self, tenant_id: str, entity_type: str, record_id: str) -> dict[str, Any] | None:
         record = self._records.get((tenant_id, entity_type, record_id))
         return dict(record) if record is not None else None
 
-    @staticmethod
-    def _natural_key(record: dict[str, Any], entity_type: str) -> str | None:
-        if entity_type == "customer":
-            value = record.get("customer_code")
-            return value.casefold() if value else None
-        if entity_type == "contract":
-            value = record.get("contract_number")
-            return value.casefold() if value else None
-        if entity_type == "ticket":
-            source = record["source"]
-            value = record.get("ticket_number")
-            return f"{source['system']}:{value}".casefold() if value else None
-        return None
-
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
-        staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any]]] = []
-        seen: dict[tuple[str, str], str] = {}
+        staged: list[tuple[tuple[str, str, str], tuple[str, str], dict[str, Any], tuple[str, str, str] | None]] = []
+        seen_sources: dict[tuple[str, str], str] = {}
+        seen_natural: set[tuple[str, str, str]] = set()
         inserted = duplicates = 0
-        for record in records:
-            if record["tenant_id"] != tenant_id:
+        for item in records:
+            if item.get("tenant_id") != tenant_id:
                 raise RepositoryError("record tenant does not match repository context")
-            identity = (tenant_id, source_key(record))
-            digest = content_hash(record)
-            prior_digest = seen.get(identity)
-            if prior_digest is not None:
-                if prior_digest != digest:
+            entity_type = item["_entity_type"]
+            record = _canonical(item)
+            identity = (tenant_id, source_key(item))
+            digest = content_hash(item)
+            if identity in seen_sources:
+                if seen_sources[identity] != digest:
                     raise IdempotencyConflict("same source identity appears with different row content")
                 duplicates += 1
                 continue
-            seen[identity] = digest
+            seen_sources[identity] = digest
             prior = self._sources.get(identity)
-            if prior is not None:
+            if prior:
                 if prior[0] != digest:
                     raise IdempotencyConflict("source record changed; use an explicit correction workflow")
                 duplicates += 1
                 continue
-            entity_type = record["_entity_type"]
-            key = (tenant_id, entity_type, record["id"])
-            if key in self._records:
+            record_key = (tenant_id, entity_type, record["id"])
+            if record_key in self._records:
                 raise RepositoryError("record identifier already exists")
-            canonical = {name: value for name, value in record.items() if name != "_entity_type"}
-            natural = self._natural_key(canonical, entity_type)
-            if natural:
-                natural_key = (tenant_id, f"UNIQUE#{entity_type}#{natural}")
-                if any(existing[1] == natural_key for existing in staged):
-                    raise RepositoryError("duplicate natural key within import batch")
-                if natural_key in self._natural:
-                    raise RepositoryError("tenant-scoped natural key already exists")
-            else:
-                natural_key = None
-            staged.append((key, identity, canonical, natural_key))
+            key_digest = natural_key(record, entity_type)
+            unique = (tenant_id, entity_type, key_digest) if key_digest else None
+            if unique and (unique in self._natural or unique in seen_natural):
+                raise RepositoryError("tenant-scoped natural key already exists")
+            if unique:
+                seen_natural.add(unique)
+            staged.append((record_key, identity, record, unique))
             inserted += 1
-        # Mutate only after every row has passed all checks: file-level atomicity.
-        for key, identity, record, natural_key in staged:
-            self._records[key] = record
-            self._sources[identity] = (content_hash({**record, "_entity_type": key[1]}), record["id"])
-            if natural_key:
-                self._natural.add(natural_key)
+        # No mutation occurs until all source and natural-key checks have passed.
+        for record_key, identity, record, unique in staged:
+            self._records[record_key] = record
+            self._sources[identity] = (content_hash({**record, "_entity_type": record_key[1]}), record["id"])
+            if unique:
+                self._natural.add(unique)
         return {"inserted": inserted, "duplicates": duplicates}
 
 
 class DynamoDbRepository:
-    """DynamoDB implementation; caller supplies an already configured boto3 Table."""
+    """DynamoDB adapter using one transaction per imported CSV batch."""
 
     def __init__(self, table: Any) -> None:
         self._table = table
@@ -123,33 +137,34 @@ class DynamoDbRepository:
                 Key={"PK": self._pk(tenant_id), "SK": f"{entity_type.upper()}#{record_id}"},
                 ConsistentRead=True,
             )
-        except Exception as exc:  # provider errors are deliberately not returned to callers
+        except Exception as exc:
             raise RepositoryError("tenant-scoped record lookup failed") from exc
         item = response.get("Item")
         return json.loads(item["record_json"]) if item else None
 
     def put_many_atomic(self, tenant_id: str, records: list[dict[str, Any]]) -> dict[str, int]:
         if len(records) > 33:
-            raise RepositoryError("atomic CSV import limit is 33 new or duplicate rows")
+            raise RepositoryError("atomic CSV import limit is 33 rows")
         if not records:
             return {"inserted": 0, "duplicates": 0}
         writes: list[dict[str, Any]] = []
+        seen_sources: dict[str, str] = {}
+        seen_natural: set[str] = set()
         inserted = duplicates = 0
-        seen: dict[str, str] = {}
         try:
-            for record in records:
-                if record["tenant_id"] != tenant_id:
+            for item in records:
+                if item.get("tenant_id") != tenant_id:
                     raise RepositoryError("record tenant does not match repository context")
-                entity_type = record["_entity_type"]
-                canonical = {name: value for name, value in record.items() if name != "_entity_type"}
-                idem = source_key(record)
-                digest = content_hash(record)
-                if idem in seen:
-                    if seen[idem] != digest:
+                entity_type = item["_entity_type"]
+                record = _canonical(item)
+                idem = source_key(item)
+                digest = content_hash(item)
+                if idem in seen_sources:
+                    if seen_sources[idem] != digest:
                         raise IdempotencyConflict("same source identity appears with different row content")
                     duplicates += 1
                     continue
-                seen[idem] = digest
+                seen_sources[idem] = digest
                 idem_key = {"PK": self._pk(tenant_id), "SK": f"IDEMPOTENCY#{idem}"}
                 prior = self._table.get_item(Key=idem_key, ConsistentRead=True).get("Item")
                 if prior:
@@ -157,27 +172,39 @@ class DynamoDbRepository:
                         raise IdempotencyConflict("source record changed; use an explicit correction workflow")
                     duplicates += 1
                     continue
-                record_key = {"PK": self._pk(tenant_id), "SK": f"{entity_type.upper()}#{canonical['id']}"}
-                writes.extend([
-                    {"Put": {
+                record_key = {"PK": self._pk(tenant_id), "SK": f"{entity_type.upper()}#{record['id']}"}
+                writes.append({"Put": {
+                    "TableName": self._table.name,
+                    "Item": {**record_key, "entity_type": entity_type,
+                             "record_json": json.dumps(record, sort_keys=True, separators=(",", ":"))},
+                    "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+                }})
+                writes.append({"Put": {
+                    "TableName": self._table.name,
+                    "Item": {**idem_key, "content_hash": digest, "record_id": record["id"],
+                             "entity_type": entity_type},
+                    "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+                }})
+                unique_digest = natural_key(record, entity_type)
+                if unique_digest:
+                    if unique_digest in seen_natural:
+                        raise RepositoryError("duplicate natural key within import batch")
+                    seen_natural.add(unique_digest)
+                    unique_key = {"PK": self._pk(tenant_id),
+                                  "SK": f"UNIQUE#{entity_type.upper()}#{unique_digest}"}
+                    existing = self._table.get_item(Key=unique_key, ConsistentRead=True).get("Item")
+                    if existing:
+                        raise RepositoryError("tenant-scoped natural key already exists")
+                    writes.append({"Put": {
                         "TableName": self._table.name,
-                        "Item": {**record_key, "entity_type": entity_type,
-                                 "record_json": json.dumps(canonical, sort_keys=True, separators=(",", ":"))},
+                        "Item": {**unique_key, "record_id": record["id"], "entity_type": entity_type},
                         "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                    }},
-                    {"Put": {
-                        "TableName": self._table.name,
-                        "Item": {**idem_key, "content_hash": digest, "record_id": canonical["id"],
-                                 "entity_type": entity_type},
-                        "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                    }},
-                ])
+                    }})
                 inserted += 1
             if writes:
                 self._client.transact_write_items(TransactItems=writes)
         except (IdempotencyConflict, RepositoryError):
             raise
         except Exception as exc:
-            # Conditional races fail the entire transaction; caller can safely retry.
             raise RepositoryError("atomic tenant-scoped batch persistence failed; retry is safe") from exc
         return {"inserted": inserted, "duplicates": duplicates}
