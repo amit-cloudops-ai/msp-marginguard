@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from dataclasses import asdict, dataclass, field
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from statistics import median
 from typing import Any
@@ -20,10 +20,10 @@ D = Decimal
 
 @dataclass(frozen=True)
 class DetectionPolicy:
-    aws_spike_ratio: Decimal = D("0.30")
-    labour_hours_spike_ratio: Decimal = D("0.30")
-    ticket_growth_ratio: Decimal = D("0.30")
-    min_absolute_change: Decimal = D("1")
+    aws_spike_ratio: Decimal = field(default_factory=lambda: D("0.30"))
+    labour_hours_spike_ratio: Decimal = field(default_factory=lambda: D("0.30"))
+    ticket_growth_ratio: Decimal = field(default_factory=lambda: D("0.30"))
+    min_absolute_change: Decimal = field(default_factory=lambda: D("1"))
     min_baseline_periods: int = 2
     critical_sla_breaches: int = 3
     repeated_incident_count: int = 3
