@@ -349,7 +349,7 @@
           ],
           "properties": {
             "customer_id": { "$ref": "#/$defs/id" },
-            "contract_id": { "type": ["string", "null"], "$ref": "#/$defs/id" },
+            "contract_id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
             "period": { "$ref": "#/$defs/period" },
             "occurred_at": { "$ref": "#/$defs/timestamp" },
             "revenue_type": {
