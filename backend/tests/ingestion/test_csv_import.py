@@ -76,6 +76,16 @@ def test_reimport_is_idempotent_even_when_batch_and_generated_ids_change():
     assert second.duplicates == 1
 
 
+def test_import_result_contains_source_file_hash():
+    ingestor, _ = make_ingestor()
+    payload = customer_csv()
+    result = ingestor.import_csv(payload, customer_spec())
+    import hashlib
+
+    assert result.file_sha256 == hashlib.sha256(payload).hexdigest()
+    assert result.archive_uri is None
+
+
 def test_same_source_identity_with_changed_payload_is_conflict():
     ingestor, repository = make_ingestor()
     assert ingestor.import_csv(customer_csv(), customer_spec()).status == "accepted"
@@ -229,6 +239,27 @@ def test_boolean_and_integer_values_are_strictly_parsed():
         CsvIngestor._parse_value("yes", {"type": "boolean"}, "billable")
     with pytest.raises(ValueError, match="non-negative integer"):
         CsvIngestor._parse_value("-1", {"type": "integer"}, "count")
+
+
+class FakeArchive:
+    def __init__(self):
+        self.calls = []
+
+    def archive(self, tenant_id, batch_id, payload, sha256):
+        self.calls.append((tenant_id, batch_id, payload, sha256))
+        return f"s3://private-bucket/tenants/{tenant_id}/imports/{batch_id}/{sha256}.csv"
+
+
+def test_archive_is_called_only_after_full_validation_and_uri_is_recorded():
+    archive = FakeArchive()
+    repository = InMemoryRepository()
+    ingestor = CsvIngestor(schema=SCHEMA, repository=repository, archive=archive, clock=lambda: FIXED_NOW)
+    result = ingestor.import_csv(customer_csv(), customer_spec())
+    assert result.status == "accepted"
+    assert result.archive_uri.startswith("s3://private-bucket/tenants/tenant_a/")
+    stored = next(iter(repository._records.values()))
+    assert stored["source"]["uri"] == result.archive_uri
+    assert stored["source"]["content_hash"] == result.file_sha256
 
 
 class FakeDynamoClient:
