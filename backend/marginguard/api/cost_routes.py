@@ -12,6 +12,7 @@ import boto3
 
 from marginguard.api.errors import AuthorizationError, RequestError
 from marginguard.financial.ledger import CostCorrectionService
+from marginguard.financial.profitability import PeriodCompleteness, ProfitabilityService
 from marginguard.ingestion.repository import DynamoDbRepository
 from marginguard.integrations.aws_account_connections import (
     AccountConnectionError,
@@ -69,6 +70,46 @@ def handle_cost_route(
     store = DynamoDbAccountConnectionStore(table)
     repository = DynamoDbRepository(table)
     now = datetime.now(UTC)
+
+    if method == "POST" and path.startswith("/v1/customers/") and "/profitability/" in path:
+        customer_id = (event.get("pathParameters") or {}).get("customerId", "")
+        period = (event.get("pathParameters") or {}).get("period", "")
+        if not customer_id or not period:
+            raise RequestError("customerId and reporting period are required")
+        payload = _json_body(event, maximum=4096)
+        required = {"revenue", "cloud_cost", "labour", "other_direct_cost"}
+        if set(payload) != required or any(not isinstance(payload[key], bool) for key in required):
+            raise RequestError("body must contain boolean revenue, cloud_cost, labour and other_direct_cost completeness flags")
+        manifest = PeriodCompleteness(
+            revenue=payload["revenue"], cloud_cost=payload["cloud_cost"],
+            labour=payload["labour"], other_direct_cost=payload["other_direct_cost"],
+        )
+        try:
+            result = ProfitabilityService(repository).calculate_and_record(
+                tenant_id=tenant_id, customer_id=customer_id, period=period,
+                completeness=manifest, actor_sub=actor_sub,
+            )
+        except ValueError as exc:
+            raise RequestError(str(exc)) from exc
+        return _response(200, {
+            "tenant_id": result.tenant_id, "customer_id": result.customer_id,
+            "period": result.period, "currency": result.currency,
+            "contract_value": str(result.contract_value) if result.contract_value is not None else None,
+            "revenue": str(result.revenue) if result.revenue is not None else None,
+            "aws_direct_cost": str(result.aws_direct_cost) if result.aws_direct_cost is not None else None,
+            "aws_allocated_cost": str(result.aws_allocated_cost) if result.aws_allocated_cost is not None else None,
+            "cloud_cost": str(result.cloud_cost) if result.cloud_cost is not None else None,
+            "labour_cost": str(result.labour_cost) if result.labour_cost is not None else None,
+            "other_direct_cost": str(result.other_direct_cost) if result.other_direct_cost is not None else None,
+            "direct_costs": str(result.direct_costs) if result.direct_costs is not None else None,
+            "gross_profit": str(result.gross_profit) if result.gross_profit is not None else None,
+            "gross_margin_pct": str(result.gross_margin_pct) if result.gross_margin_pct is not None else None,
+            "cost_to_serve": str(result.cost_to_serve) if result.cost_to_serve is not None else None,
+            "completeness": result.completeness.value, "missing": list(result.missing),
+            "allocation_methods": list(result.allocation_methods),
+            "source_record_ids": list(result.source_record_ids),
+            "calc_version": result.calc_version, "input_fingerprint": result.input_fingerprint,
+        })
 
     if method == "GET" and path == "/v1/aws/accounts":
         connections = store.list(tenant_id)
