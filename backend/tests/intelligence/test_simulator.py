@@ -12,9 +12,9 @@ def test_simulator_calculates_recovery_deterministically():
             contract_repricing=D(5000),service_tier_revenue_delta=D(2000)))
     assert result.baseline_gross_profit=="45000"
     assert result.scenario_revenue=="107000"
-    assert result.scenario_direct_costs=="42000.0"
-    assert result.scenario_gross_profit=="65000.0"
-    assert result.gross_profit_delta=="20000.0"
+    assert result.scenario_direct_costs=="47000.0"
+    assert result.scenario_gross_profit=="60000.0"
+    assert result.gross_profit_delta=="15000.0"
     assert result.input_fingerprint==MarginRecoverySimulator().simulate(currency="INR",revenue="100000",
         cloud_cost="30000",labour_cost="20000",other_direct_cost="5000",
         scenario=RecoveryScenario(cloud_cost_reduction_pct=D(20),labour_hours_reduction_pct=D(10),
