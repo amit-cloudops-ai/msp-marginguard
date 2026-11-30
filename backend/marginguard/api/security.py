@@ -36,7 +36,9 @@ class DynamoDbMembershipResolver:
             raise ServiceUnavailable("tenant membership could not be verified") from exc
         memberships = [
             item for item in items
-            if item.get("status") == "ACTIVE" and item.get("tenant_id")
+            if item.get("status") == "ACTIVE"
+            and item.get("tenant_id")
+            and item.get("role") in {"tenant_admin", "operator"}
         ]
         if requested_tenant:
             match = next((m for m in memberships if m["tenant_id"] == requested_tenant), None)
