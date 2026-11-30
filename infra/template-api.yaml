@@ -3,11 +3,6 @@ Transform: AWS::Serverless-2016-10-31
 Description: MSP MarginGuard authenticated CSV ingestion API (no deployment performed)
 
 Parameters:
-  ImportProfilesJson:
-    Type: String
-    NoEcho: false
-    MinLength: 2
-    Description: JSON object of server-approved import profiles. See docs/deployment/api-ingestion-deployment.md.
   TenantRequestsPerMinute:
     Type: Number
     Default: 10
@@ -38,7 +33,6 @@ Globals:
         APP_ENV: production
         DATA_TABLE_NAME: !Ref MarginGuardData
         UPLOAD_BUCKET_NAME: !Ref MarginGuardUploads
-        IMPORT_PROFILES_JSON: !Ref ImportProfilesJson
         TENANT_REQUESTS_PER_MINUTE: !Ref TenantRequestsPerMinute
         LOG_LEVEL: INFO
 
