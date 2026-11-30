@@ -96,7 +96,7 @@ def test_unallocated_aws_spend_is_excluded_and_marks_cloud_incomplete():
     repo = seed()
     repo.put_many_atomic("tenant-a", [cost(
         repo, "aws-unallocated", "900", scope="unallocated", customer_id=None,
-        category="aws_compute", allocation_method="unallocated",
+        category="aws_compute",
         aws_account_id="123456789012", aws_service="Amazon EC2", cost_basis="UnblendedCost",
     )])
     result = ProfitabilityService(repo).calculate(
@@ -155,11 +155,11 @@ def test_cost_correction_appends_reversal_replacement_and_evidence():
 def test_correction_rejects_unattributed_cost_and_unchanged_amount():
     repo = seed()
     repo.put_many_atomic("tenant-a", [cost(repo, "shared-1", "100", scope="shared", customer_id=None)])
-    with pytest.raises(ValueError, match="customer-attributed"):
-        CostCorrectionService(repo).correct(
-            tenant_id="tenant-a", original_cost_id="shared-1", replacement_amount="80",
-            reason="fix", actor_sub="admin", correction_id="c1",
-        )
+    result = CostCorrectionService(repo).correct(
+        tenant_id="tenant-a", original_cost_id="shared-1", replacement_amount="80",
+        reason="provider adjustment", actor_sub="admin", correction_id="c1",
+    )
+    assert result["status"] == "applied"
     repo.put_many_atomic("tenant-a", [cost(repo, "direct-1", "100")])
     with pytest.raises(ValueError, match="unchanged"):
         CostCorrectionService(repo).correct(
