@@ -8,12 +8,13 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from decimal import Context, Decimal, localcontext
 from typing import Any
 
-from marginguard.financial.engine import CALC_VERSION, Completeness, MarginInput, compute_margin
+from marginguard.financial.engine import CALC_VERSION, Completeness, MarginInput, compute_labour_cost, compute_margin
 
 D = Decimal
 CLOUD_CATEGORIES = frozenset({
@@ -69,6 +70,8 @@ class ProfitabilityService:
 
     @staticmethod
     def _month_bounds(period: str) -> tuple[date, date, int]:
+        if not isinstance(period, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period):
+            raise ValueError("period must be a valid YYYY-MM month")
         try:
             year, month = (int(part) for part in period.split("-"))
             first = date(year, month, 1)
@@ -115,6 +118,8 @@ class ProfitabilityService:
             raise ValueError("tenant_id and customer_id are required")
         if not isinstance(completeness, PeriodCompleteness):
             raise TypeError("an explicit PeriodCompleteness manifest is required")
+        if any(not isinstance(value, bool) for value in asdict(completeness).values()):
+            raise TypeError("period completeness flags must be booleans")
         first, last, days = self._month_bounds(period)
         customer = self._repository.get(tenant_id, "customer", customer_id)
         if customer is None:
@@ -124,8 +129,8 @@ class ProfitabilityService:
             row for row in self._repository.list(tenant_id, "contract")
             if row.get("customer_id") == customer_id and row.get("status") not in {"draft", "paused"}
         ]
-        revenue = D(0)
-        contract_value = D(0)
+        revenue_values: list[Decimal] = []
+        contract_values: list[Decimal] = []
         revenue_missing = not completeness.revenue
         source_ids: set[str] = {customer_id}
         for contract in contracts:
@@ -135,12 +140,16 @@ class ProfitabilityService:
                 continue
             try:
                 monthly = self._month_revenue(contract, first, last, days)
-                revenue += monthly
+                revenue_values.append(monthly)
                 if monthly > 0 and contract.get("status") == "active" and contract.get("revenue_period") in {"monthly", "quarterly", "annual"}:
                     divisor = {"monthly": D(1), "quarterly": D(3), "annual": D(12)}[contract["revenue_period"]]
-                    contract_value += self._amount(contract, "recurring_revenue") / divisor
+                    with localcontext(Context(prec=34)):
+                        contract_values.append(self._amount(contract, "recurring_revenue") / divisor)
             except (ValueError, KeyError):
                 revenue_missing = True
+        with localcontext(Context(prec=34)):
+            revenue = sum(revenue_values, D(0))
+            contract_value = sum(contract_values, D(0))
 
         period_costs = [
             row for row in self._repository.list(tenant_id, "cost")
@@ -163,10 +172,10 @@ class ProfitabilityService:
             and row["id"] not in allocated_from
             for row in all_costs
         )
-        aws_direct = D(0)
-        aws_allocated = D(0)
-        other_cost = D(0)
-        cloud_total = D(0)
+        aws_direct_values: list[Decimal] = []
+        aws_allocated_values: list[Decimal] = []
+        other_values: list[Decimal] = []
+        cloud_values: list[Decimal] = []
         allocation_methods: set[str] = set()
         for cost in all_costs:
             if cost.get("allocation_scope") in {"shared", "unallocated"} and cost["id"] not in allocated_from:
@@ -176,32 +185,42 @@ class ProfitabilityService:
                 continue
             source_ids.add(cost["id"])
             amount = self._amount(cost, "amount")
+            from_shared = any(ref.get("system") == "margin_guard_shared_cost" for ref in cost.get("external_refs", []))
+            if from_shared:
+                allocation_methods.add(cost.get("allocation_method", "manual"))
             is_aws = bool(cost.get("aws_account_id") or cost.get("aws_service") or cost.get("cost_basis"))
             if cost.get("cost_category") in CLOUD_CATEGORIES or is_aws:
-                cloud_total += amount
-                if any(ref.get("system") == "margin_guard_shared_cost" for ref in cost.get("external_refs", [])):
-                    aws_allocated += amount
-                    allocation_methods.add(cost.get("allocation_method", "manual"))
+                cloud_values.append(amount)
+                if from_shared:
+                    aws_allocated_values.append(amount)
                 else:
-                    aws_direct += amount
+                    aws_direct_values.append(amount)
             else:
-                other_cost += amount
+                other_values.append(amount)
+        with localcontext(Context(prec=34)):
+            aws_direct = sum(aws_direct_values, D(0))
+            aws_allocated = sum(aws_allocated_values, D(0))
+            cloud_total = sum(cloud_values, D(0))
+            other_cost = sum(other_values, D(0))
 
         labour_rows = [
             row for row in self._repository.list(tenant_id, "labour")
             if row.get("customer_id") == customer_id and row.get("period") == period
         ]
-        labour = D(0)
+        labour_entries: list[tuple[Decimal, Decimal]] = []
         labour_missing = not completeness.labour
         for entry in labour_rows:
             source_ids.add(entry["id"])
             if entry.get("currency") != currency:
                 labour_missing = True
                 continue
+            if entry.get("approval_status") == "rejected":
+                continue
             if entry.get("approval_status") != APPROVED:
                 labour_missing = True
                 continue
-            labour += self._amount(entry, "hours") * self._amount(entry, "hourly_rate")
+            labour_entries.append((self._amount(entry, "hours"), self._amount(entry, "hourly_rate")))
+        labour = compute_labour_cost(labour_entries) if not labour_missing else None
 
         missing: list[str] = []
         if revenue_missing:
