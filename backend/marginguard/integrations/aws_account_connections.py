@@ -16,14 +16,14 @@ class AccountConnectionError(Exception):
 
 
 def validate_connection(account_id: str, role_arn: str, external_id: str) -> None:
-    if not _ACCOUNT.fullmatch(account_id):
+    if not isinstance(account_id, str) or not _ACCOUNT.fullmatch(account_id):
         raise AccountConnectionError("linked account ID must be 12 digits")
     if not isinstance(role_arn, str):
         raise AccountConnectionError("role ARN must be a string")
     match = _ROLE.fullmatch(role_arn)
     if not match or match.group(1) != account_id or not role_arn.endswith(":role/MarginGuardCostExplorerReadOnly"):
         raise AccountConnectionError("role ARN must belong to the linked account and use MarginGuardCostExplorerReadOnly")
-    if not _EXTERNAL_ID.fullmatch(external_id or ""):
+    if not isinstance(external_id, str) or not _EXTERNAL_ID.fullmatch(external_id):
         raise AccountConnectionError("external ID must be 20–1224 permitted characters")
 
 
@@ -157,7 +157,7 @@ def build_connection_record(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     validate_connection(account_id, role_arn, external_id)
-    if not tenant_id or not actor_sub:
+    if not isinstance(tenant_id, str) or not tenant_id.strip() or not isinstance(actor_sub, str) or not actor_sub.strip():
         raise AccountConnectionError("authenticated tenant and actor are required")
     timestamp = now or datetime.now(UTC)
     if timestamp.tzinfo is None:
