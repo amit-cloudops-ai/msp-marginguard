@@ -38,6 +38,10 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
     },
+    "signedDecimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
@@ -356,8 +360,8 @@
               "enum": ["one_time", "usage", "time_and_materials", "hybrid_variable", "adjustment"]
             },
             "amount": {
-              "$ref": "#/$defs/positiveDecimal",
-              "description": "Recognized positive revenue amount. Revenue credits/refunds are represented as explicit cost/adjustment records."
+              "$ref": "#/$defs/signedDecimal",
+              "description": "Recognized revenue amount; negative values are permitted only for explicit adjustment/refund rows."
             },
             "currency": { "$ref": "#/$defs/currency" },
             "description": { "type": "string", "minLength": 1, "maxLength": 512 },
