@@ -212,3 +212,49 @@ def test_handler_accepts_base64_upload_body():
 
     payload = b"source_id\nrow-1\n"
     assert _body_bytes({"body": base64.b64encode(payload).decode(), "isBase64Encoded": True}) == payload
+
+
+def test_lambda_packaged_schema_matches_canonical_source():
+    from pathlib import Path
+
+    backend = Path(__file__).resolve().parents[2]
+    canonical = backend.parent / "schemas" / "canonical-v1.schema.json"
+    packaged = backend / "marginguard" / "data" / "canonical-v1.schema.json"
+    assert json.loads(packaged.read_text(encoding="utf-8")) == json.loads(canonical.read_text(encoding="utf-8"))
+
+
+def test_handler_returns_bad_request_for_invalid_base64(monkeypatch):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    table, s3 = FakeTable(), FakeS3()
+    monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}}), NoopLimiter(), None))
+    request = event("%%%", claims=valid_claims())
+    request["isBase64Encoded"] = True
+    response = handler.lambda_handler(request, SimpleNamespace())
+    assert response["statusCode"] == 400
+    assert not hasattr(s3, "request")
+
+
+def test_handler_rejects_compressed_payload(monkeypatch):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    table, s3 = FakeTable(), FakeS3()
+    monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}}), NoopLimiter(), None))
+    request = event("x", claims=valid_claims(), headers={"content-type": "text/csv", "content-encoding": "gzip", "x-import-profile": "crm-customers"})
+    response = handler.lambda_handler(request, SimpleNamespace())
+    assert response["statusCode"] == 400
+    assert not hasattr(s3, "request")
+
+
+def test_handler_rejects_tenant_header_not_in_authenticated_memberships(monkeypatch):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    table, s3 = FakeTable(), FakeS3()
+    monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}}), NoopLimiter(), None))
+    request = event("x", claims=valid_claims(), headers={"content-type": "text/csv", "x-import-profile": "crm-customers", "x-tenant-id": "tenant-b"})
+    response = handler.lambda_handler(request, SimpleNamespace())
+    assert response["statusCode"] == 403
+    assert not hasattr(s3, "request")
