@@ -10,13 +10,13 @@ from marginguard.ingestion.repository import InMemoryRepository
 from marginguard.integrations.cost_explorer import (
     COST_METRIC,
     CostExplorerAdapter,
-    build_cost_explorer_client,
     CostExplorerLimitExceeded,
     CostExplorerSyncConflict,
     CostExplorerSyncService,
-    S3CostCache,
     CostExplorerUnavailable,
     InMemoryCostCache,
+    S3CostCache,
+    build_cost_explorer_client,
 )
 
 ACCOUNT = "123456789012"
@@ -330,7 +330,8 @@ def test_s3_cache_is_tenant_prefixed_encrypted_and_expires():
 
 def test_s3_cache_does_not_cross_tenant_prefixes():
     class NotFound(Exception):
-        response = {"Error": {"Code": "NoSuchKey"}}
+        def __init__(self):
+            self.response = {"Error": {"Code": "NoSuchKey"}}
 
     class FakeS3:
         def __init__(self):
