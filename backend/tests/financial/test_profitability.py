@@ -118,15 +118,18 @@ def test_shared_cost_allocation_is_materialized_and_reconciles_exactly():
     result = SharedCostAllocationService(repo, lambda: datetime(2026, 11, 30, tzinfo=UTC)).allocate(
         tenant_id="tenant-a", shared_cost_id="shared-1", allocation_version="v1",
         weights={"cust-1": "1", "cust-2": "1"}, actor_sub="admin-sub",
+        allocation_method="equal_share",
     )
     assert D(result["allocated_amount"]) == D("100.01")
     allocations = [r for r in repo.list("tenant-a", "cost") if r["id"].startswith("alloc_")]
     assert sum((D(r["amount"]) for r in allocations), D(0)) == D("100.01")
     assert len(allocations) == 2
+    assert allocations[0]["allocation_method"] == "equal_share"
     assert SharedCostAllocationService(repo).allocate(
         tenant_id="tenant-a", shared_cost_id="shared-1", allocation_version="v1",
         weights={"cust-1": "1", "cust-2": "1"}, actor_sub="admin-sub",
-    )["duplicates"] == 2
+        allocation_method="equal_share",
+    )["inserted"] == 0
 
 
 def test_cost_correction_appends_reversal_replacement_and_evidence():
@@ -180,3 +183,22 @@ def test_trend_returns_chronological_results_and_caps_periods():
     with pytest.raises(ValueError):
         service.trend(tenant_id="tenant-a", customer_id="cust-1", periods=tuple(["2026-01"] * 25),
                       completeness_by_period={})
+
+
+def test_profitability_calculation_is_persisted_as_immutable_evidence():
+    repo = seed()
+    service = ProfitabilityService(repo)
+    result = service.calculate_and_record(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11",
+        completeness=complete(), actor_sub="operator-sub",
+    )
+    evidence = repo.list("tenant-a", "evidence")
+    assert len(evidence) == 1
+    assert evidence[0]["source_record_id"] == result.input_fingerprint
+    assert evidence[0]["extracted_fields"]["calc_version"] == str(result.calc_version)
+    again = service.calculate_and_record(
+        tenant_id="tenant-a", customer_id="cust-1", period="2026-11",
+        completeness=complete(), actor_sub="operator-sub",
+    )
+    assert again.input_fingerprint == result.input_fingerprint
+    assert len(repo.list("tenant-a", "evidence")) == 1
