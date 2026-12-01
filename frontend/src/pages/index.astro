@@ -1,0 +1,58 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="Sign in · MarginGuard">
+  <main class="auth-page">
+    <section class="auth-aside">
+      <a class="brand brand-light" href="/" aria-label="MarginGuard home">
+        <span class="brand-mark">M</span><span>MarginGuard</span>
+      </a>
+      <div class="auth-story">
+        <p class="eyebrow eyebrow-light">FINANCIAL INTELLIGENCE FOR MSPs</p>
+        <h1>Know where your margin goes.</h1>
+        <p>One clear view of customer profitability, cloud spend and the decisions that protect your delivery margin.</p>
+      </div>
+      <div class="aside-foot"><span class="signal-dot"></span> Deterministic financials. Human-led decisions.</div>
+    </section>
+    <section class="auth-main">
+      <div class="auth-card">
+        <div class="mobile-brand brand"><span class="brand-mark">M</span><span>MarginGuard</span></div>
+        <p class="eyebrow">OPERATOR ACCESS</p>
+        <h2>Welcome back</h2>
+        <p class="muted">Sign in with your organisation account to continue.</p>
+        <form id="login-form" class="stack-form">
+          <label for="email">Work email</label>
+          <input id="email" name="email" type="email" autocomplete="username" placeholder="you@company.com" required />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+          <p id="login-error" class="form-error" role="alert" aria-live="polite"></p>
+          <button class="button button-primary button-wide" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        </form>
+        <div class="auth-note"><span class="lock-icon">▣</span> Secured with Amazon Cognito authentication</div>
+        <p class="fine-print">Access is provisioned by your organisation administrator. Public self-registration is disabled.</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    import { signIn } from "../scripts/auth";
+    const form = document.querySelector("#login-form");
+    const error = document.querySelector("#login-error");
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      button.disabled = true;
+      button.textContent = "Signing in…";
+      error.textContent = "";
+      try {
+        const data = new FormData(form);
+        await signIn(String(data.get("email")), String(data.get("password")));
+        window.location.assign("/app");
+      } catch (err) {
+        error.textContent = err instanceof Error ? err.message : "Sign-in failed. Check your details and try again.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Sign in →";
+      }
+    });
+  </script>
+</BaseLayout>
