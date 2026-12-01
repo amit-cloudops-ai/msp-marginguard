@@ -34,7 +34,7 @@ Last updated: 1 Dec 2026
 **Phase A (A1/A2/A3) implementation is complete and merged in PR #8.** No AWS account calls, local execution, resource creation or deployment have been performed. Cross-account role trust, live Cost Explorer responses and deployed API behavior remain unverified until the owner approves the later AWS preflight.
 
 ## Not started / not verified
-- Frontend login/upload experience, tenant administration workflow and full product infrastructure remain unimplemented. Phase A and Phase B backend APIs are implemented as deployment candidates but are not deployed.
+- AWS deployment, tenant membership provisioning, customer editing/deletion and account connection rotation remain unimplemented or administrator-managed. Phase A/B backend APIs and the Phase C frontend are implemented as deployment candidates but are not deployed.
 - Dedicated period-close/source reconciliation workflow remains a follow-on domain enhancement; v1 uses authenticated completeness assertions persisted with calculation evidence.
 - Account connection rotation/offboarding workflow remains unimplemented.
 - Synthetic-data generator and ground-truth fixtures.
