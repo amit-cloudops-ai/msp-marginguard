@@ -241,8 +241,12 @@ function bindEvents() {
       try {
         const result = await post<any>("/v1/customers/" + encodeURIComponent(String(data.customer_id)) + "/investigations/" + encodeURIComponent(String(data.period)), body, state.tenant);
         state.investigation = result;
-        const evidence = Array.from(new Set((result.findings || []).flatMap((finding: any) => finding.evidence_ids || [])));
-        showResult("#investigation-result", '<div class="investigation-output"><p class="eyebrow">INVESTIGATION COMPLETE</p><h3>Evidence-backed findings</h3><pre>' + esc(JSON.stringify(result, null, 2)) + '</pre><button class="button button-secondary" id="create-recommendation" data-customer="' + esc(data.customer_id) + '" data-period="' + esc(data.period) + '" data-evidence="' + esc(JSON.stringify(evidence)) + '" data-action="create-recommendation">Create recommendation from this investigation</button></div>');
+        const persisted = await api<any>("/v1/customers/" + encodeURIComponent(String(data.customer_id)) + "/findings/" + encodeURIComponent(String(data.period)), {}, state.tenant);
+        const evidence = (persisted.findings || []).map((finding: any) => finding.id).filter((value: unknown) => typeof value === "string");
+        const recommendationControl = evidence.length
+          ? '<button class="button button-secondary" id="create-recommendation" data-customer="' + esc(data.customer_id) + '" data-period="' + esc(data.period) + '" data-evidence="' + esc(JSON.stringify(evidence)) + '" data-action="create-recommendation">Create recommendation from persisted findings</button>'
+          : '<p class="field-hint">Run deterministic detection for this customer and period before creating an action. The approval API requires persisted evidence or finding IDs.</p>';
+        showResult("#investigation-result", '<div class="investigation-output"><p class="eyebrow">INVESTIGATION COMPLETE</p><h3>' + esc(result.summary || "Evidence-backed findings") + '</h3><pre>' + esc(JSON.stringify(result, null, 2)) + '</pre>' + recommendationControl + '</div>');
       } catch (error) { notifyError("#investigation-result", error); }
     }
     if (form.id === "sim-form") {
