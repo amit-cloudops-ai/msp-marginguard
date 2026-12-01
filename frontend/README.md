@@ -10,7 +10,7 @@ Requirements: Node.js 22+ and npm.
 cd frontend
 cp .env.example .env
 # Set the three PUBLIC_* values from the approved API/Cognito deployment outputs.
-npm install
+npm install --legacy-peer-deps
 npm test
 npm run dev
 ```
