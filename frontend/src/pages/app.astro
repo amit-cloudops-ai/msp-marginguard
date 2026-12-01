@@ -1,0 +1,47 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="MarginGuard · Operator console">
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/app"><span class="brand-mark">M</span><span>MarginGuard</span></a>
+      <p class="side-label">WORKSPACE</p>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
+        <button class="nav-item" data-view="customers"><span class="nav-icon">▤</span> Customers</button>
+        <button class="nav-item" data-view="imports"><span class="nav-icon">⇧</span> Data imports</button>
+        <button class="nav-item" data-view="aws"><span class="nav-icon">◈</span> AWS connections</button>
+        <p class="side-label nav-group-label">MARGIN INTELLIGENCE</p>
+        <button class="nav-item" data-view="intelligence"><span class="nav-icon">⌁</span> Findings & investigations</button>
+        <button class="nav-item" data-view="simulator"><span class="nav-icon">◫</span> Recovery simulator</button>
+        <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span> Action centre</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note"><span class="signal-dot"></span><div><strong>Human-led operations</strong><small>Recommendations never execute automatically.</small></div></div>
+        <button class="nav-item signout" id="signout"><span class="nav-icon">↪</span> Sign out</button>
+      </div>
+    </aside>
+    <main class="main-panel">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" aria-label="Toggle navigation">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="crumb">Overview</strong></div>
+        <div class="topbar-right">
+          <form id="tenant-form" class="tenant-form">
+            <label for="tenant-id">Tenant</label>
+            <input id="tenant-id" name="tenant" placeholder="Enter tenant ID" autocomplete="off" />
+            <button type="submit" class="button button-quiet button-small">Switch</button>
+          </form>
+          <div class="user-chip"><span class="avatar">OP</span><span id="operator-email">Operator</span></div>
+        </div>
+      </header>
+      <section class="page-content" id="app-content" aria-live="polite">
+        <div class="loading-state"><span class="spinner"></span><p>Loading your workspace…</p></div>
+      </section>
+      <footer class="app-footer"><span>MarginGuard · Financial intelligence for MSPs</span><span>Financial calculations remain deterministic · Decisions remain human</span></footer>
+    </main>
+  </div>
+  <script>
+    import { boot } from "../scripts/app";
+    boot();
+  </script>
+</BaseLayout>
