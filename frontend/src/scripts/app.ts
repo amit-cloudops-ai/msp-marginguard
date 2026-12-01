@@ -60,7 +60,7 @@ function renderOverview(error?: Error | null) {
   const connected = state.accounts.filter((a) => a.status === "CONNECTED").length;
   const errorNotice = error ? alertBox(error.message + " If you have multiple tenant memberships, enter the tenant ID above and switch workspace.", "warning") : "";
   root().innerHTML = pageHeader("OPERATIONAL OVERVIEW", "Good work starts with clear numbers.", "A grounded view of your customer portfolio, cloud connections and open decisions.", '<button class="button button-primary" data-action="refresh">Refresh data <span>↻</span></button>') +
-    errorNotice + (!state.tenant ? tenantPrompt() : "") +
+    errorNotice + (!state.tenant && error ? tenantPrompt() : "") +
     '<div class="metric-grid">' +
       metric("Customers", String(state.customers.length), "Visible in this tenant", "▤") +
       metric("AWS accounts", String(connected), state.accounts.length + " linked account records", "◈") +
@@ -182,7 +182,7 @@ function bindEvents() {
       try {
         const result = await api<any>("/v1/recommendations/" + encodeURIComponent(target.dataset.audit) + "/audit", {}, state.tenant);
         const host = $("#audit-" + CSS.escape(target.dataset.audit));
-        if (host) host.innerHTML = '<div class="audit-panel"><strong>Audit history</strong>' + (result.audit_events || []).map((e: any) => '<p><b>' + esc(e.event_type || e.action || "Event") + '</b> · ' + esc(e.actor_sub || "Operator") + ' · ' + esc(e.created_at || "") + '</p>').join("") + '</div>';
+        if (host) host.innerHTML = '<div class="audit-panel"><strong>Audit history</strong>' + (result.audit_events || []).map((e: any) => '<p><b>' + esc(e.event || e.event_type || e.action || "Event") + '</b> · ' + esc(e.actor_sub || "Operator") + ' · ' + esc(e.created_at || "") + '</p>').join("") + '</div>';
       } catch (error) { window.alert(error instanceof Error ? error.message : "Audit history unavailable."); }
     }
   });
@@ -218,8 +218,8 @@ function bindEvents() {
       try {
         const accountId = String(data.account_id);
         const result = await put<any>("/v1/aws/accounts/" + encodeURIComponent(accountId), { role_arn: data.role_arn, external_id: data.external_id }, state.tenant);
-        showResult("#aws-connect-result", alertBox("Connected account " + result.account_id + ". Cost Explorer access is verified during sync.", "success"));
         await loadCore(); renderAws();
+        showResult("#aws-connect-result", alertBox("Connected account " + result.account_id + ". Cost Explorer access is verified during sync.", "success"));
       } catch (error) { notifyError("#aws-connect-result", error); }
       finally { if (button) button.disabled = false; }
     }
@@ -277,7 +277,6 @@ async function boot() {
     const session = await currentSession();
     if (!session) { window.location.assign("/"); return; }
     if (!apiBaseConfigured()) { root().innerHTML = alertBox("API endpoint is not configured. Set PUBLIC_API_BASE_URL before building the frontend.", "warning"); return; }
-    if (!state.tenant) { renderOverview(); return; }
     const error = await loadCore(); renderOverview(error);
   } catch (error) {
     root().innerHTML = alertBox(error instanceof Error ? error.message : "Workspace could not be initialised.", "warning");
