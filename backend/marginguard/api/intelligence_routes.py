@@ -65,6 +65,27 @@ def handle_intelligence_route(event: dict[str, Any], *, tenant_id: str, actor_su
     repository = DynamoDbRepository(table)
     now = datetime.now(UTC).isoformat().replace("+00:00","Z")
     try:
+        if method == "GET" and route == "/v1/customers":
+            _role(resolver, actor_sub, tenant_id, {"tenant_admin", "operator", "viewer"})
+            customers = repository.list(tenant_id, "customer")
+            safe = [{
+                "id": row.get("id"),
+                "customer_code": row.get("customer_code"),
+                "display_name": row.get("display_name") or row.get("legal_name") or row.get("customer_code") or row.get("id"),
+                "status": row.get("status", "unknown"),
+                "billing_currency": row.get("billing_currency"),
+                "timezone": row.get("timezone"),
+            } for row in customers]
+            safe.sort(key=lambda row: (row.get("display_name") or "").casefold())
+            return _response(200, {"customers": safe, "total": len(safe)})
+
+        if method == "GET" and route.endswith("/findings/") and customer_id:
+            _role(resolver, actor_sub, tenant_id, {"tenant_admin", "operator", "viewer"})
+            rows = repository.list(tenant_id, "finding")
+            findings = [row for row in rows if row.get("customer_id") == customer_id and row.get("period") == period]
+            findings.sort(key=lambda row: (row.get("severity", ""), row.get("created_at", "")))
+            return _response(200, {"customer_id": customer_id, "period": period, "findings": findings, "total": len(findings)})
+
         if method == "POST" and "/findings/" in route and customer_id:
             _role(resolver,actor_sub,tenant_id,{"tenant_admin","operator"})
             findings = MarginDeteriorationDetector(repository).detect(tenant_id=tenant_id,customer_id=customer_id,period=period)
