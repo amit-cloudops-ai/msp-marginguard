@@ -257,6 +257,30 @@ Resources:
             Method: PUT
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        ListCustomers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        ListCustomerFindings:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/customers/{customerId}/findings/{period}
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        GetRecommendationAudit:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MarginGuardApi
+            Path: /v1/recommendations/{actionId}/audit
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
         ListAwsAccounts:
           Type: HttpApi
           Properties:
