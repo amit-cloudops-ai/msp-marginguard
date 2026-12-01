@@ -1,6 +1,6 @@
 # STATUS (update at the end of every work session)
 
-Last updated: 30 Nov 2026
+Last updated: 1 Dec 2026
 
 ## Done
 - [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
@@ -39,3 +39,21 @@ Last updated: 30 Nov 2026
 - Account connection rotation/offboarding workflow remains unimplemented.
 - Synthetic-data generator and ground-truth fixtures.
 - No AWS resources have been created and no deployment has been attempted.
+
+
+## Phase C — Operator console
+
+- [x] Light-theme Astro/TypeScript frontend scaffold with Tailwind CSS v4 and responsive layout
+- [x] Cognito SRP sign-in, session validation, sign-out, new-password challenge and MFA prompts
+- [x] Tenant context selection through a backend-validated `X-Tenant-Id` header; single-membership auto-resolution retained
+- [x] Customer directory API with a safe tenant-scoped projection; customer profitability drilldown with explicit completeness assertions
+- [x] CSV upload UI for all nine canonical import profiles
+- [x] AWS account verification and bounded Cost Explorer sync workflows
+- [x] Deterministic findings, read-only investigation, recovery simulation and recommendation approval/audit UI
+- [x] Registered customer-list, findings-list and recommendation-audit GET routes in SAM
+- [x] Frontend unit tests and dedicated GitHub Actions workflow
+- [ ] Validate Python tests, Ruff, cfn-lint, frontend tests, Astro type check and production build on the Phase C pull request
+- [ ] Resolve any CI findings and verify all Phase C workflows against the deployed API contract
+- [ ] Merge Phase C after all required checks pass
+
+Phase C is not deployed. Cognito/API outputs must be configured at build time after the separately approved AWS release gate. Customer editing/deletion, membership provisioning, password recovery initiation and MFA enrolment remain administrator-managed rather than self-service.

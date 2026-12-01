@@ -34,6 +34,24 @@ The authenticated API foundation provides CSV imports plus tenant AWS account li
 
 A read-only daily `UnblendedCost` adapter is wired to authenticated cross-account role connections and a bounded sync endpoint. AWS spend is never guessed onto a customer: operators explicitly allocate shared/unallocated spend. Revised source lines are handled through append-only reversal/replacement evidence. The integration has not been live-tested or deployed because the AWS gate remains closed. See `docs/data/cost-explorer-integration.md` and `docs/data/phase-a-backend-platform.md`.
 
+
+## Operator console (Phase C)
+
+The static-first Astro operator console lives in `frontend/`. It provides Cognito sign-in, tenant-scoped customer drilldown, canonical CSV imports, AWS account connection/sync, deterministic findings, read-only investigations, recovery simulations and the human approval/audit centre. The visual system is intentionally light: warm off-white surfaces, graphite typography and restrained emerald accents, with readable mobile layouts.
+
+```bash
+cd frontend
+cp .env.example .env
+# Set PUBLIC_API_BASE_URL, PUBLIC_COGNITO_USER_POOL_ID and PUBLIC_COGNITO_CLIENT_ID.
+npm install --legacy-peer-deps
+npm test
+npm run dev
+```
+
+Production build: `npm run build` (Astro type check + static output in `frontend/dist`). Full frontend setup and release boundaries are documented in `frontend/README.md` and `docs/phase-c-operator-console.md`.
+
+The frontend does not perform financial arithmetic, grant tenant membership, create customer AWS roles, or deploy AWS resources. Completeness is explicitly asserted by an operator and enforced by the backend. Live Cognito/API configuration and AWS deployment remain behind the approved release gate.
+
 ## Status honesty
 
 Nothing here is claimed as "implemented" unless `docs/STATUS.md` says so and a test proves it. Market and competitor claims in `docs/research/` are **unverified until sources are logged**.
