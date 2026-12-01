@@ -59,7 +59,7 @@ def handle_intelligence_route(event: dict[str, Any], *, tenant_id: str, actor_su
     method = (event.get("requestContext",{}).get("http",{}).get("method") or event.get("httpMethod") or "").upper()
     params = event.get("pathParameters") or {}
     customer_id, period, action_id = params.get("customerId"), params.get("period"), params.get("actionId")
-    if not route.startswith("/v1/customers/") and not route.startswith("/v1/recommendations"):
+    if route != "/v1/customers" and not route.startswith("/v1/customers/") and not route.startswith("/v1/recommendations"):
         return None
     from marginguard.ingestion import DynamoDbRepository
     repository = DynamoDbRepository(table)
