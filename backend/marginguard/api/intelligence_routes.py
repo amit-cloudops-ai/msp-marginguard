@@ -79,7 +79,7 @@ def handle_intelligence_route(event: dict[str, Any], *, tenant_id: str, actor_su
             safe.sort(key=lambda row: (row.get("display_name") or "").casefold())
             return _response(200, {"customers": safe, "total": len(safe)})
 
-        if method == "GET" and route.endswith("/findings/") and customer_id:
+        if method == "GET" and "/findings/" in route and customer_id:
             _role(resolver, actor_sub, tenant_id, {"tenant_admin", "operator", "viewer"})
             rows = repository.list(tenant_id, "finding")
             findings = [row for row in rows if row.get("customer_id") == customer_id and row.get("period") == period]
