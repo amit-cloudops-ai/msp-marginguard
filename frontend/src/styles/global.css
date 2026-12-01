@@ -254,7 +254,7 @@ pre { max-width: 100%; overflow: auto; padding: 15px; border-radius: 9px; backgr
   .metric-top { font-size: 11px; }
   .metric-icon { width: 29px; height: 29px; }
   .metric-card > strong { font-size: 22px; }
-  .metric-card > small { font-size: 10px; }
+  .metric-card > small { font-size: 12px; }
   .check-grid, .scenario-fields, .result-grid { grid-template-columns: 1fr; }
   .surface-card { padding: 17px; }
   .tenant-form input { width: 112px; }
