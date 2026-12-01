@@ -241,7 +241,7 @@ function bindEvents() {
       try {
         const result = await post<any>("/v1/customers/" + encodeURIComponent(String(data.customer_id)) + "/investigations/" + encodeURIComponent(String(data.period)), body, state.tenant);
         state.investigation = result;
-        const evidence = result.evidence_ids || [];
+        const evidence = Array.from(new Set((result.findings || []).flatMap((finding: any) => finding.evidence_ids || [])));
         showResult("#investigation-result", '<div class="investigation-output"><p class="eyebrow">INVESTIGATION COMPLETE</p><h3>Evidence-backed findings</h3><pre>' + esc(JSON.stringify(result, null, 2)) + '</pre><button class="button button-secondary" id="create-recommendation" data-customer="' + esc(data.customer_id) + '" data-period="' + esc(data.period) + '" data-evidence="' + esc(JSON.stringify(evidence)) + '" data-action="create-recommendation">Create recommendation from this investigation</button></div>');
       } catch (error) { notifyError("#investigation-result", error); }
     }
