@@ -52,8 +52,16 @@ Last updated: 1 Dec 2026
 - [x] Deterministic findings, read-only investigation, recovery simulation and recommendation approval/audit UI
 - [x] Registered customer-list, findings-list and recommendation-audit GET routes in SAM
 - [x] Frontend unit tests and dedicated GitHub Actions workflow
-- [ ] Validate Python tests, Ruff, cfn-lint, frontend tests, Astro type check and production build on the Phase C pull request
-- [ ] Resolve any CI findings and verify all Phase C workflows against the deployed API contract
-- [ ] Merge Phase C after all required checks pass
+- [x] Python tests, Ruff, cfn-lint, frontend tests, Astro type check and production build passed on PR #10
+- [x] Resolved the initial CI findings (npm dependency graph, login DOM nullability and exact customer collection route) and verified the final frontend/backend workflows
+- [x] PR #10 merged to main; squash merge commit `e608aaefe2100e4afd8e36bd90e55042fa4aa45a`
 
 Phase C is not deployed. Cognito/API outputs must be configured at build time after the separately approved AWS release gate. Customer editing/deletion, membership provisioning, password recovery initiation and MFA enrolment remain administrator-managed rather than self-service.
+
+
+### Phase C verification record
+
+- Frontend CI: passed on the final Phase C head; 4 unit tests passed, Astro reported 0 errors and 0 warnings, and the static production build completed.
+- Backend CI: passed on the final Phase C head; Ruff passed, cfn-lint passed, and all 175 Python tests passed.
+- PR: #10 merged to `main` using squash merge.
+- Deployment: not performed. Cognito/API build values and AWS resource deployment remain gated by ADR-0005 and require the owner's explicit deployment approval.
