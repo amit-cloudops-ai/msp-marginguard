@@ -67,7 +67,7 @@ If an operator has exactly one eligible membership, the backend resolves it. If 
 
 - Cognito user pool and API Gateway must already be deployed through the approved SAM release process. No deployment is performed by this repository change.
 - An operator's tenant membership must be provisioned by an administrator; there is deliberately no public tenant signup or membership-grant endpoint.
-- Customer records are provisioned through the validated customer CSV import. Customer editing/deletion and membership provisioning remain administrative backend workflows, not self-service UI features.
+- Customer records are provisioned through the validated customer CSV import. Customer editing/deletion and membership provisioning are not implemented in v1; use a controlled out-of-band administrative process before importing customer data.
 - A connected AWS role must already exist in the customer account with the trust policy documented in `docs/security/aws-cost-explorer-cross-account-role.md`.
 - Live Bedrock inference and model evaluation remain deployment gates from ADR-0005/0006.
 - The UI does not invent synthetic financial metrics or display seeded/demo numbers.
