@@ -35,11 +35,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </main>
   <script>
     import { signIn } from "../scripts/auth";
-    const form = document.querySelector("#login-form");
-    const error = document.querySelector("#login-error");
-    form?.addEventListener("submit", async (event) => {
+    const form = document.querySelector<HTMLFormElement>("#login-form");
+    const error = document.querySelector<HTMLElement>("#login-error");
+    if (!form || !error) throw new Error("Login form is unavailable.");
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const button = form.querySelector("button");
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (!button) return;
       button.disabled = true;
       button.textContent = "Signing in…";
       error.textContent = "";
