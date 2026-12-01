@@ -1,5 +1,6 @@
 import { api, post, put, ApiError, apiBaseConfigured } from "./api";
 import { currentSession, signOut, signedInEmail } from "./auth";
+import { completeManifest, formatMoney } from "./format";
 
 type Customer = { id: string; customer_code?: string; display_name?: string; status?: string; billing_currency?: string; timezone?: string };
 type Account = { account_id: string; role_arn: string; status: string; last_sync_status?: string; last_sync_at?: string; last_sync_error_code?: string };
@@ -11,13 +12,7 @@ const state: { view: string; tenant: string; customers: Customer[]; accounts: Ac
 };
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-const money = (value: unknown, currency = "INR") => {
-  if (value === null || value === undefined || value === "") return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-  try { return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(number); }
-  catch { return currency + " " + number.toLocaleString("en-IN"); }
-};
+const money = formatMoney;
 const periodInput = (value = state.period) => '<label class="field">Reporting month<input type="month" name="period" value="' + esc(value) + '" required /></label>';
 const customerOptions = (selected = state.selectedCustomer) => state.customers.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === selected ? " selected" : "") + '>' + esc(c.display_name || c.customer_code || c.id) + '</option>').join("");
 const completenessFields = () => '<fieldset class="completeness"><legend>Confirm source coverage for this period</legend><p class="field-hint">Only mark a source complete after reconciling it. Unknown data must remain unchecked.</p><div class="check-grid">' +
@@ -137,10 +132,12 @@ function render() {
   (views[state.view] || views.overview)();
 }
 function readCompleteness(form: HTMLFormElement) {
-  return { revenue: form.querySelector<HTMLInputElement>('[name="complete_revenue"]')?.checked || false,
+  return completeManifest({
+    revenue: form.querySelector<HTMLInputElement>('[name="complete_revenue"]')?.checked || false,
     cloud_cost: form.querySelector<HTMLInputElement>('[name="complete_cloud_cost"]')?.checked || false,
     labour: form.querySelector<HTMLInputElement>('[name="complete_labour"]')?.checked || false,
-    other_direct_cost: form.querySelector<HTMLInputElement>('[name="complete_other_direct_cost"]')?.checked || false };
+    other_direct_cost: form.querySelector<HTMLInputElement>('[name="complete_other_direct_cost"]')?.checked || false,
+  });
 }
 function formData(form: HTMLFormElement) { return Object.fromEntries(new FormData(form).entries()); }
 function showResult(target: string, content: string) { const node = document.querySelector<HTMLElement>(target); if (node) node.innerHTML = content; }
