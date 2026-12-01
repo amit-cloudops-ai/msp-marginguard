@@ -1,4 +1,4 @@
-import { api, post, put, ApiError, apiBaseConfigured } from "./api";
+import { api, post, put, apiBaseConfigured } from "./api";
 import { currentSession, signOut, signedInEmail } from "./auth";
 import { completeManifest, formatMoney } from "./format";
 
