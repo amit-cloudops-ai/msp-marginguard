@@ -152,6 +152,21 @@ function bindEvents() {
     if (!target) return;
     if (target.dataset.view) { setView(target.dataset.view); return; }
     if (target.dataset.action === "refresh") { await refresh(); return; }
+    if (target.dataset.action === "create-recommendation") {
+      const title = window.prompt("Recommendation title:");
+      if (!title?.trim()) return;
+      const description = window.prompt("Describe the recommended human action:");
+      if (!description?.trim()) return;
+      const impact = window.prompt("Estimated gross-profit impact (decimal amount; use 0 if not quantified):", "0");
+      if (impact === null || !/^-?\\d+(\\.\\d+)?$/.test(impact.trim())) { window.alert("Enter a valid decimal impact."); return; }
+      const customer = state.customers.find((item) => item.id === target.dataset.customer);
+      const evidenceIds = JSON.parse(target.dataset.evidence || "[]");
+      try {
+        await post("/v1/recommendations", { customer_id: target.dataset.customer, period: target.dataset.period, title: title.trim(), description: description.trim(), evidence_ids: evidenceIds, estimated_impact: { currency: customer?.billing_currency || "INR", gross_profit_delta: impact.trim() }, confidence: "medium", limitations: ["Investigation output is advisory; validate source data and operational feasibility."], owner: "MSP operator" }, state.tenant);
+        await loadCore(); setView("approvals");
+      } catch (error) { window.alert(error instanceof Error ? error.message : "Recommendation could not be created."); }
+      return;
+    }
     if (target.dataset.customer) { state.selectedCustomer = target.dataset.customer; state.lastProfitability = null; setView("customers"); return; }
     if (target.dataset.decision) {
       const reason = window.prompt("Record the reason for this " + target.dataset.decision.toLowerCase() + " decision:");
@@ -230,7 +245,7 @@ function bindEvents() {
         const result = await post<any>("/v1/customers/" + encodeURIComponent(String(data.customer_id)) + "/investigations/" + encodeURIComponent(String(data.period)), body, state.tenant);
         state.investigation = result;
         const evidence = result.evidence_ids || [];
-        showResult("#investigation-result", '<div class="investigation-output"><p class="eyebrow">INVESTIGATION COMPLETE</p><h3>Evidence-backed findings</h3><pre>' + esc(JSON.stringify(result, null, 2)) + '</pre><button class="button button-secondary" id="create-recommendation" data-customer="' + esc(data.customer_id) + '" data-period="' + esc(data.period) + '" data-evidence="' + esc(JSON.stringify(evidence)) + '">Create recommendation from this investigation</button></div>');
+        showResult("#investigation-result", '<div class="investigation-output"><p class="eyebrow">INVESTIGATION COMPLETE</p><h3>Evidence-backed findings</h3><pre>' + esc(JSON.stringify(result, null, 2)) + '</pre><button class="button button-secondary" id="create-recommendation" data-customer="' + esc(data.customer_id) + '" data-period="' + esc(data.period) + '" data-evidence="' + esc(JSON.stringify(evidence)) + '" data-action="create-recommendation">Create recommendation from this investigation</button></div>');
       } catch (error) { notifyError("#investigation-result", error); }
     }
     if (form.id === "sim-form") {
