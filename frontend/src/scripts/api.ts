@@ -26,7 +26,8 @@ export async function api<T>(path: string, options: RequestInit = {}, tenantId =
   let payload: any = {};
   try { payload = raw ? JSON.parse(raw) : {}; } catch { payload = { message: raw }; }
   if (!response.ok) {
-    const detail = payload?.error?.message || payload?.error || payload?.message || "The request could not be completed.";
+    const rowErrors = Array.isArray(payload?.errors) ? payload.errors.map((item: any) => "Row " + item.row + " · " + item.field + ": " + item.message).join("; ") : "";
+    const detail = payload?.error?.message || payload?.error || rowErrors || payload?.message || "The request could not be completed.";
     throw new ApiError(String(detail), response.status, String(payload?.error?.code || "api_error"));
   }
   return payload as T;
