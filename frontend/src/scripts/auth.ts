@@ -19,9 +19,24 @@ export function signIn(username: string, password: string): Promise<CognitoUserS
     user.authenticateUser(new AuthenticationDetails({ Username: username.trim(), Password: password }), {
       onSuccess: resolve,
       onFailure: (error) => reject(new Error(error.message || "Unable to sign in.")),
-      newPasswordRequired: () => reject(new Error("Your account requires a password reset. Ask your organisation administrator to complete the Cognito password reset.")),
-      totpRequired: () => reject(new Error("Multi-factor authentication is required but this sign-in screen does not yet support the configured challenge. Contact your administrator.")),
-      mfaRequired: () => reject(new Error("A multi-factor challenge is required. Contact your administrator.")),
+      newPasswordRequired: (userAttributes, requiredAttributes) => {
+        const nextPassword = window.prompt("Your organisation requires a new password. Enter a new password:");
+        if (!nextPassword) { reject(new Error("Password update cancelled.")); return; }
+        user.completeNewPasswordChallenge(nextPassword, {}, {
+          onSuccess: resolve,
+          onFailure: (error) => reject(new Error(error.message || "Password update failed.")),
+        });
+      },
+      totpRequired: () => {
+        const code = window.prompt("Enter the six-digit authenticator code:");
+        if (!code) { reject(new Error("Multi-factor sign-in cancelled.")); return; }
+        user.sendMFACode(code.trim(), { onSuccess: resolve, onFailure: (error) => reject(new Error(error.message || "Authenticator verification failed.")) }, "SOFTWARE_TOKEN_MFA");
+      },
+      mfaRequired: () => {
+        const code = window.prompt("Enter the verification code sent by your organisation:");
+        if (!code) { reject(new Error("Multi-factor sign-in cancelled.")); return; }
+        user.sendMFACode(code.trim(), { onSuccess: resolve, onFailure: (error) => reject(new Error(error.message || "Verification failed.")) });
+      },
     });
   });
 }
