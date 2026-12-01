@@ -1,6 +1,6 @@
 # Phase C — Operator console
 
-Status: implementation candidate on `feat/phase-c-operator-console`; merge and deployment gates remain separate.
+Status: complete and merged in PR #10 to `main` (merge commit `e608aaefe2100e4afd8e36bd90e55042fa4aa45a`). AWS deployment remains a separate owner-approved release gate.
 
 ## Goal and requirements
 
