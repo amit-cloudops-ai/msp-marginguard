@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+
 from marginguard.financial.profitability import (
     PeriodCompleteness,
     ProfitabilityService,
