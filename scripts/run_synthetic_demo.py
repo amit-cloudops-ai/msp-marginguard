@@ -38,6 +38,8 @@ def load_dataset(data_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         record["_entity_type"] = entity
         if record.get("tenant_id") != "demo-tenant-synthetic":
             raise ValueError(f"tenant mismatch on line {line_number}")
+        if record.get("source", {}).get("system") != "marginguard_synthetic_v1":
+            raise ValueError(f"non-synthetic source on line {line_number}")
         records.append(record)
     ground_truth = json.loads((data_dir / "ground_truth.json").read_text(encoding="utf-8"))
     if ground_truth.get("label") != LABEL:
@@ -49,6 +51,12 @@ def run_demo(records: list[dict[str, Any]], ground_truth: dict[str, Any]) -> dic
     if ground_truth.get("label") != LABEL:
         raise ValueError("refusing to run a demo without the SYNTHETIC label")
     tenant_id = ground_truth["tenant_id"]
+    if any(
+        record.get("tenant_id") != tenant_id
+        or record.get("source", {}).get("system") != "marginguard_synthetic_v1"
+        for record in records
+    ):
+        raise ValueError("offline demo accepts only tenant-matched SYNTHETIC source records")
     scenario = next(item for item in ground_truth["scenarios"] if item["scenario_id"] == "S07")
     customer_id, period = scenario["customer_id"], scenario["target_period"]
     repository = InMemoryRepository()
