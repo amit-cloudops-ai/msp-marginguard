@@ -31,6 +31,8 @@ def load_dataset(data_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if not line.strip():
             continue
         envelope = json.loads(line)
+        if envelope.get("label") != LABEL:
+            raise ValueError(f"record on line {line_number} is not labelled SYNTHETIC")
         entity = envelope["entity_type"]
         record = dict(envelope["record"])
         record["_entity_type"] = entity

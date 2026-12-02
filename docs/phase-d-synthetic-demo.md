@@ -61,7 +61,7 @@ Or call the generator directly:
 
 Outputs:
 
-- data/synthetic/records.jsonl — one JSON envelope per canonical record, containing entity_type and record.
+- data/synthetic/records.jsonl — one JSON envelope per canonical record, containing label=SYNTHETIC, entity_type and record.
 - data/synthetic/ground_truth.json — scenario catalogue and independently computed customer-period financial expectations.
 - data/synthetic/manifest.json — counts, seed and content hashes.
 

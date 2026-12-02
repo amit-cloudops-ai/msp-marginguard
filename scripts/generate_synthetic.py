@@ -137,7 +137,7 @@ def generate_dataset(seed: int = 20261202, schema_path: Path = DEFAULT_SCHEMA) -
         if errors:
             detail = "; ".join(f"{list(error.path)}: {error.message}" for error in errors[:5])
             raise ValueError(f"generated {entity} record {record.get('id')} failed canonical schema: {detail}")
-        records.append({"entity_type": entity, "record": record})
+        records.append({"label": LABEL, "entity_type": entity, "record": record})
 
     for index in range(1, 11):
         customer_id = f"cust-{index:02d}"

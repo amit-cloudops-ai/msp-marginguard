@@ -33,6 +33,7 @@ def test_dataset_has_ten_customers_six_months_and_all_required_record_families()
     records, truth = generate_dataset()
     counts = {}
     for envelope in records:
+        assert envelope["label"] == "SYNTHETIC"
         counts[envelope["entity_type"]] = counts.get(envelope["entity_type"], 0) + 1
     assert counts["customer"] == 10
     assert counts["contract"] == 10
