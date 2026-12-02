@@ -52,6 +52,15 @@ Production build: `npm run build` (Astro type check + static output in `frontend
 
 The frontend does not perform financial arithmetic, grant tenant membership, create customer AWS roles, or deploy AWS resources. Completeness is explicitly asserted by an operator and enforced by the backend. Live Cognito/API configuration and AWS deployment remain behind the approved release gate.
 
+## Synthetic data and end-to-end demo (Phase D)
+
+The deterministic Phase D generator creates ten fictional customers across six months, validates every record against the canonical v1 schema, and emits independent financial ground truth plus a SHA-256 manifest. Eight planted scenarios cover AWS cost, labour, tickets, incidents, SLA breaches, AI inference, unallocated shared spend and negative margin.
+
+    make synthetic
+    make synthetic-demo
+
+The offline demo runs profitability, detection, read-only evidence evaluation, deterministic recovery simulation and human approval/audit using the existing backend services. Every output is labelled SYNTHETIC; no AWS resources or live integrations are touched. The real Strands/Bedrock evaluation harness is available as an explicit opt-in command and requires separate owner approval because model invocations may incur charges. See docs/phase-d-synthetic-demo.md.
+
 ## Status honesty
 
 Nothing here is claimed as "implemented" unless `docs/STATUS.md` says so and a test proves it. Market and competitor claims in `docs/research/` are **unverified until sources are logged**.

@@ -1,6 +1,6 @@
 # STATUS (update at the end of every work session)
 
-Last updated: 1 Dec 2026
+Last updated: 2 Dec 2026
 
 ## Done
 - [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
@@ -37,7 +37,7 @@ Last updated: 1 Dec 2026
 - AWS deployment, tenant membership provisioning, customer editing/deletion and account connection rotation remain unimplemented or administrator-managed. Phase A/B backend APIs and the Phase C frontend are implemented as deployment candidates but are not deployed.
 - Dedicated period-close/source reconciliation workflow remains a follow-on domain enhancement; v1 uses authenticated completeness assertions persisted with calculation evidence.
 - Account connection rotation/offboarding workflow remains unimplemented.
-- Synthetic-data generator and ground-truth fixtures.
+- Live Strands/Bedrock evaluation across the eight synthetic scenarios; the harness is implemented but not executed because the AWS/model invocation gate remains closed.
 - No AWS resources have been created and no deployment has been attempted.
 
 
@@ -65,3 +65,18 @@ Phase C is not deployed. Cognito/API outputs must be configured at build time af
 - Backend CI: passed on the final Phase C head; Ruff passed, cfn-lint passed, and all 175 Python tests passed.
 - PR: #10 merged to `main` using squash merge.
 - Deployment: not performed. Cognito/API build values and AWS resource deployment remain gated by ADR-0005 and require the owner's explicit deployment approval.
+
+
+## Phase D — deterministic synthetic data and end-to-end demonstration
+
+- [x] Seeded generator for ten synthetic MSP customers across six closed monthly periods
+- [x] Canonical record families: customers, contracts, revenue, AWS/direct costs, approved/pending labour, tickets, SLA policies/measurements and provenance evidence
+- [x] Per-record canonical v1 JSON Schema validation before output
+- [x] Deterministic JSONL dataset, independent ground truth and SHA-256 manifest
+- [x] Eight planted scenarios with expected detector-rule coverage, including negative margin and unresolved shared spend
+- [x] Offline end-to-end runner through profitability, detection, read-only evidence evaluation, recovery simulation and human approval/audit
+- [x] Opt-in Strands/Bedrock evaluation harness for all eight scenarios; requires explicit approval before model invocation
+- [x] CI coverage for generator, ground-truth fixtures, detector scenarios and offline end-to-end workflow
+- [ ] Live Bedrock agent quality, latency, token and cost evaluation — intentionally not run under the current AWS restriction
+
+Phase D is implemented and CI-verified on the feature branch. The successful GitHub Actions run completed Ruff, cfn-lint, all 192 Python tests, deterministic dataset generation and the offline end-to-end demonstration. The deterministic reference investigation in the offline demo is not a model response; only the separately approved Bedrock evaluator invokes the actual agent. Live Bedrock quality, latency, token and cost evaluation remains pending owner approval.
