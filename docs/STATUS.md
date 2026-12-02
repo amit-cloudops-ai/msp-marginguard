@@ -79,4 +79,4 @@ Phase C is not deployed. Cognito/API outputs must be configured at build time af
 - [x] CI coverage for generator, ground-truth fixtures, detector scenarios and offline end-to-end workflow
 - [ ] Live Bedrock agent quality, latency, token and cost evaluation — intentionally not run under the current AWS restriction
 
-Phase D is implemented in the feature branch. Its offline path is designed to run without AWS. The deterministic reference investigation in the offline demo is not a model response; only the separately approved Bedrock evaluator invokes the actual agent. Phase D CI verification is pending until the feature-branch workflows complete.
+Phase D is implemented and CI-verified on the feature branch. The successful GitHub Actions run completed Ruff, cfn-lint, all 192 Python tests, deterministic dataset generation and the offline end-to-end demonstration. The deterministic reference investigation in the offline demo is not a model response; only the separately approved Bedrock evaluator invokes the actual agent. Live Bedrock quality, latency, token and cost evaluation remains pending owner approval.

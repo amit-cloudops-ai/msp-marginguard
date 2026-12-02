@@ -1,6 +1,6 @@
 # Phase D — Deterministic synthetic data and end-to-end demonstration
 
-**Implementation status:** implemented in the Phase D feature branch; CI verification pending.  
+**Implementation status:** implemented and CI-verified on the Phase D feature branch. Live Bedrock evaluation remains gated.  
 **Data classification:** every generated record and every report derived from it is **SYNTHETIC**.
 
 ## Scope
@@ -96,6 +96,6 @@ No live Bedrock call or AWS account interaction is part of Phase D CI. Model qua
 
 ## Verification
 
-Phase D CI must run Ruff over backend/ and scripts/, the full pytest suite, schema validation through generation, and the complete offline demonstration. The acceptance tests cover deterministic output, all required entity families, all eight planted detector scenarios, independent financial fixtures, negative margin, incomplete data semantics, human approval and audit history.
+Phase D CI passed: Ruff over backend/ and scripts/, cfn-lint, all 192 Python tests, schema validation through generation, and the complete offline demonstration. The acceptance tests cover deterministic output, all required entity families, all eight planted detector scenarios, independent financial fixtures, negative margin, incomplete data semantics, human approval and audit history.
 
 No AWS resource creation, deployment or Cost Explorer call is permitted by this phase.
