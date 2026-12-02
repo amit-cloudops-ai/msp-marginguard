@@ -9,3 +9,6 @@ node_modules/
 .aws-sam/
 dist/
 .DS_Store
+
+# Reproducible synthetic demo outputs (regenerate with make synthetic)
+data/synthetic/
