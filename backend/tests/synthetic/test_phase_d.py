@@ -15,7 +15,6 @@ from marginguard.financial.profitability import (
 from marginguard.ingestion.repository import InMemoryRepository
 from marginguard.intelligence.detection import MarginDeteriorationDetector
 
-
 COMPLETE = PeriodCompleteness(True, True, True, True)
 
 
