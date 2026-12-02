@@ -5,15 +5,14 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from scripts.generate_synthetic import PERIODS, TENANT_ID, generate_dataset, write_dataset
-from scripts.run_synthetic_demo import run_demo
-
 from marginguard.financial.profitability import (
     PeriodCompleteness,
     ProfitabilityService,
 )
 from marginguard.ingestion.repository import InMemoryRepository
 from marginguard.intelligence.detection import MarginDeteriorationDetector
+from scripts.generate_synthetic import PERIODS, TENANT_ID, generate_dataset, write_dataset
+from scripts.run_synthetic_demo import run_demo
 
 
 COMPLETE = PeriodCompleteness(True, True, True, True)
