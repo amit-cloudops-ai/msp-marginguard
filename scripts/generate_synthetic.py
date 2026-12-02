@@ -9,7 +9,7 @@ import hashlib
 import json
 import random
 from datetime import date
-from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
+from decimal import ROUND_HALF_UP, Context, Decimal, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -81,7 +81,7 @@ def _scenario_multiplier(scenario_id: str, period_index: int, component: str) ->
         return Decimal("3.5")
     if scenario_id == "S08" and period_index in {4, 5} and component == "labour":
         return Decimal("3.0")
-    return Decimal("1")
+    return Decimal(1)
 
 
 def _expected_rules() -> dict[str, list[str]]:

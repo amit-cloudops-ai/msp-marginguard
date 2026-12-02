@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from run_synthetic_demo import load_dataset
+
 from marginguard.financial.profitability import PeriodCompleteness, ProfitabilityService
 from marginguard.ingestion.repository import InMemoryRepository
 from marginguard.intelligence.evaluation import EvaluationFailure, evaluate_investigation
@@ -18,7 +20,6 @@ from marginguard.intelligence.investigation import (
     ReadOnlyInvestigationTools,
     StrandsMarginInvestigator,
 )
-from run_synthetic_demo import load_dataset
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA = ROOT / "data" / "synthetic"
@@ -78,7 +79,7 @@ def evaluate_all_scenarios(
                 "confidence": payload["overall_confidence"],
                 "finding_count": len(payload["findings"]),
             })
-        except Exception as exc:  # A failed scenario is part of the report, not hidden.
+        except Exception as exc:  # noqa: BLE001 - preserve provider/runtime failures per scenario.
             results.append({
                 "scenario_id": scenario["scenario_id"],
                 "customer_id": customer_id,
