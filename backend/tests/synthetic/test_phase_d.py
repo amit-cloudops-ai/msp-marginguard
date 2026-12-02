@@ -134,7 +134,7 @@ def test_each_planted_scenario_emits_its_expected_deterministic_rules(scenario_i
         period=scenario["target_period"],
     )
     observed = {finding.rule_id for finding in findings}
-    assert set(scenario["expected_rule_ids"]).issubset(observed)
+    assert observed == set(scenario["expected_rule_ids"])
 
 
 def test_offline_demo_completes_financial_investigation_simulation_and_approval():

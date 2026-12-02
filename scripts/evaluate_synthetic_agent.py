@@ -12,7 +12,7 @@ from typing import Any
 
 from marginguard.financial.profitability import PeriodCompleteness, ProfitabilityService
 from marginguard.ingestion.repository import InMemoryRepository
-from marginguard.intelligence.evaluation import evaluate_investigation
+from marginguard.intelligence.evaluation import EvaluationFailure, evaluate_investigation
 from marginguard.intelligence.investigation import (
     InvestigationContext,
     ReadOnlyInvestigationTools,
@@ -47,20 +47,33 @@ def evaluate_all_scenarios(
         )
         try:
             payload = investigator.investigate(tools)
+            expected_rule_ids = set(scenario["expected_rule_ids"])
             score = evaluate_investigation(
                 payload,
                 allowed_evidence_ids=tools.evidence_ids,
-                expected_rules=set(scenario["expected_rule_ids"]),
+                expected_rules=expected_rule_ids,
             )
+            observed_rule_ids = {
+                rule for finding in payload["findings"] for rule in finding["related_rule_ids"]
+            }
+            true_positives = len(expected_rule_ids & observed_rule_ids)
+            precision = true_positives / len(observed_rule_ids) if observed_rule_ids else 0.0
+            recall = true_positives / len(expected_rule_ids) if expected_rule_ids else 1.0
+            f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+            if observed_rule_ids != expected_rule_ids:
+                raise EvaluationFailure(
+                    f"rule set mismatch: expected={sorted(expected_rule_ids)}, observed={sorted(observed_rule_ids)}"
+                )
             results.append({
                 "scenario_id": scenario["scenario_id"],
                 "customer_id": customer_id,
                 "period": period,
                 "passed": True,
                 "expected_rule_ids": scenario["expected_rule_ids"],
-                "observed_rule_ids": sorted({
-                    rule for finding in payload["findings"] for rule in finding["related_rule_ids"]
-                }),
+                "observed_rule_ids": sorted(observed_rule_ids),
+                "rule_precision": precision,
+                "rule_recall": recall,
+                "rule_f1": f1,
                 "evaluation": score,
                 "confidence": payload["overall_confidence"],
                 "finding_count": len(payload["findings"]),

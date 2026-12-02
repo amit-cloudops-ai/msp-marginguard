@@ -96,8 +96,11 @@ def run_demo(records: list[dict[str, Any]], ground_truth: dict[str, Any]) -> dic
     )
     observed_rules = {finding.rule_id for finding in findings}
     expected_rules = set(scenario["expected_rule_ids"])
-    if not expected_rules.issubset(observed_rules):
-        raise AssertionError(f"expected detector rules missing: {sorted(expected_rules - observed_rules)}")
+    if observed_rules != expected_rules:
+        raise AssertionError(
+            f"detector rule set differs from ground truth: expected={sorted(expected_rules)}, "
+            f"observed={sorted(observed_rules)}"
+        )
 
     fixed_time = datetime(2026, 12, 1, tzinfo=UTC)
     for finding in findings:
