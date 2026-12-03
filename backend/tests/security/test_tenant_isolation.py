@@ -64,3 +64,27 @@ def test_dynamodb_write_rejects_cross_tenant_records_before_transaction():
             {"_entity_type": "customer", "tenant_id": "tenant-b", "id": "customer-b"}
         ])
     assert table.meta.client.called is False
+
+
+def test_raw_upload_archive_uses_validated_tenant_prefix_and_server_side_encryption():
+    from marginguard.ingestion.archive import S3RawUploadArchive
+
+    class FakeS3:
+        def put_object(self, **kwargs):
+            self.request = kwargs
+
+    client = FakeS3()
+    archive = S3RawUploadArchive(client, "private-upload-bucket")
+    uri = archive.archive("tenant-a", "batch-123", b"source,data\\n1,2\\n", "a" * 64)
+    assert uri.startswith("s3://private-upload-bucket/tenants/tenant-a/imports/batch-123/")
+    assert client.request["Key"].startswith("tenants/tenant-a/imports/")
+    assert client.request["ServerSideEncryption"] == "AES256"
+
+
+def test_raw_upload_archive_rejects_path_traversal_tenant_identifier():
+    from marginguard.ingestion.archive import S3RawUploadArchive
+
+    with pytest.raises(ValueError, match="invalid tenant identifier"):
+        S3RawUploadArchive(object(), "private-upload-bucket").archive(
+            "../tenant-b", "batch-123", b"data", "a" * 64
+        )

@@ -107,4 +107,6 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 
 - Dedicated branch created from the Phase D main commit.
 - Baseline source is the Phase D merged application; no local build or AWS command is run under the owner’s deployment restriction.
-- Membership resolution is being corrected to support viewer read access while retaining explicit write-role checks at mutating route boundaries.
+- Active viewer memberships resolve for read-only routes; CSV, cost, profitability and intelligence mutation routes enforce role checks, with account linking/corrections/shared-cost allocation tenant-admin-only.
+- Application threat model documents trust boundaries, attack scenarios and residual risks in `docs/security/threat-model.md`.
+- Raw S3 archive tests cover tenant-prefixed keys, server-side encryption and path-traversal rejection.
