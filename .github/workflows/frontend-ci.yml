@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-ci-\${{ github.workflow }}-\${{ github.ref }}
+  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,8 +31,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - name: Bootstrap lockfile when absent, otherwise install exact lock
         run: |
           if [ ! -f package-lock.json ]; then
