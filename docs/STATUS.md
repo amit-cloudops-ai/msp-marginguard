@@ -1,6 +1,6 @@
 # STATUS (update at the end of every work session)
 
-Last updated: 2 Dec 2026
+Last updated: 3 Dec 2026
 
 ## Done
 - [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
@@ -133,3 +133,57 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 **CI evidence:** Phase E final application commit `f562909f313fc655e2f16ba894fa815511a747eb` passed backend CI run [47022369341](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369341), security run [47022369409](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369409), and frontend run [47022369490](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369490). The IAM least-privilege follow-up head `726b506ecee6a587b7bd7b0bd239e4df04aff052` passed backend CI [47023121057](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47023121057) and security CI [47023120920](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47023120920).
 
 **Explicitly not verified:** no AWS account was accessed or changed. Deployed Cognito configuration, live IAM evaluation, S3/DynamoDB runtime policies, Cost Explorer role assumption, backup restoration and disaster recovery remain release-gated for Phase H and require separate owner approval. This does not invalidate the completed repository-level Phase E work.
+
+
+## Phase F — infrastructure and CI/CD hardening
+
+**Status: implementation complete and all pull-request checks green in PR #15.** The work is ready for merge. No AWS deployment or account operation has been performed.
+
+### Delivered
+
+- Separate CloudFormation templates for the API, private SAM deployment-artifact bucket, private CloudFront frontend hosting and owner-configured monthly budget notifications.
+- Frontend bucket private by default, CloudFront Origin Access Control with SigV4, HTTPS-only viewer policy, security headers, clean Astro routes, short HTML caching and immutable fingerprinted asset caching.
+- API environment parameterization, configurable API Gateway rate/burst throttles, tenant request quota and Lambda reserved concurrency.
+- CloudWatch dashboard and alarms for Lambda errors/throttles/p95 duration, API 5xx and DynamoDB throttling; optional existing SNS topic for alarm actions.
+- Monthly actual/forecast AWS Budget notifications with a required owner-supplied USD limit and alert email. Budget notifications are not a hard spending cap.
+- Committed `uv.lock`, hash-pinned runtime `backend/requirements.txt` and `frontend/package-lock.json`; Python and frontend installs use locked dependencies.
+- CI checks GitHub workflow syntax with actionlint, Ruff, cfn-lint for every infrastructure template, Python tests, deterministic synthetic data and offline E2E, SAM validation and ARM64 container build.
+- Frontend CI runs `npm ci`, `npm audit --audit-level=high`, eight frontend tests, Astro type checking and production build.
+- Security CI runs pip-audit, Bandit, npm audit and Gitleaks.
+- Manual-only OIDC workflows: create artifact/frontend/budget stack change sets, prepare API change sets without executing them, execute reviewed change sets separately with typed confirmation, and deploy frontend assets separately with typed confirmation.
+- Deployment and rollback runbook, OIDC trust requirements, GitHub Environment setup and branch protection requirements documented.
+
+### Phase F verification evidence
+
+| Validation | Result |
+|---|---|
+| GitHub Actions syntax (actionlint) | Passed |
+| Ruff | Passed |
+| cfn-lint (API, frontend, artifact and budget templates) | Passed |
+| Python backend and infrastructure tests | 219 passed |
+| Deterministic synthetic dataset generation | Passed |
+| Offline synthetic end-to-end demonstration | Passed |
+| SAM template validation | Passed |
+| ARM64 Lambda package using QEMU and pinned SAM build image | Build succeeded |
+| Frontend tests | 8 passed |
+| Astro type check and static production build | Passed |
+| npm high/critical vulnerability audit | Passed |
+| pip-audit and Bandit | Passed |
+| Gitleaks repository-history scan | Passed |
+| Dependency lockfile workflow | Passed |
+
+**CI evidence:** [backend/infrastructure CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991370), [frontend CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991366), [security CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991510), [dependency lock CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991398).
+
+**Implementation PR:** [#15 — Phase F infrastructure and CI/CD hardening](https://github.com/amit-cloudops-ai/msp-marginguard/pull/15).
+
+### Owner-side gates still outstanding
+
+- Configure the `main` branch ruleset and required status checks.
+- Create protected GitHub Environments `aws-dev`, `aws-staging` and `aws-production`; require an independent production reviewer.
+- Create environment-scoped AWS OIDC roles and restrict trust to this repository and the corresponding environment subject.
+- Choose the target AWS region, owner-approved spend limit, budget alert email and optional SNS topic.
+- Create the artifact bucket and other stacks only after explicit owner approval.
+- Select a custom domain only if the owner supplies it and approves DNS/ACM setup.
+- Live AWS policy evaluation, alarm delivery, budget subscription, backup restoration and rollback verification remain deployment/release gates.
+
+**Boundary:** Phase F source code, infrastructure templates, deployment workflows and CI are implemented and verified. The deployment workflows have not been dispatched; no AWS credentials were assumed and no AWS resources were created or modified.

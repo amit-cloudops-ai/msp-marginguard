@@ -1,6 +1,6 @@
 # Phase F — Infrastructure and CI/CD hardening
 
-**Status:** implementation candidate; awaiting repository CI validation and review. No AWS account has been accessed and no infrastructure has been deployed.
+**Status: COMPLETE at repository/IaC/CI level — PR #15 contains the implementation and all required CI checks passed. Owner-side GitHub/AWS configuration and live deployment remain explicitly gated. No AWS account has been accessed and no infrastructure has been deployed.
 
 ## Objectives and completion criteria
 
