@@ -88,6 +88,11 @@ def test_frontend_and_supporting_stack_deployments_are_manual():
 
 
 def test_dependency_locks_are_committed_and_used_by_ci():
+    artifacts = read(INFRA / "template-artifacts.yaml")
+    assert "BlockPublicAcls: true" in artifacts
+    assert "RestrictPublicBuckets: true" in artifacts
+    assert "VersioningConfiguration:" in artifacts
+    assert "ExpirationInDays: 90" in artifacts
     assert (ROOT / "infra" / "template-artifacts.yaml").is_file()
     assert (ROOT / "uv.lock").is_file()
     assert (ROOT / "backend" / "requirements.txt").is_file()
