@@ -84,7 +84,7 @@ Phase D is implemented and CI-verified on the feature branch. The successful Git
 
 ## Phase E — security and multi-tenant hardening
 
-**Status: implementation in progress on `feat/phase-e-security-hardening`.** Do not mark complete until the security workflow and full CI pass on the final PR head and after merge.
+**Status: COMPLETE — application code, IaC hardening, security test matrix and automated CI merged in PR #12 and PR #13.**
 
 | Control | Required evidence |
 |---|---|
@@ -111,3 +111,25 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - Application threat model documents trust boundaries, attack scenarios and residual risks in `docs/security/threat-model.md`.
 - Raw S3 archive tests cover tenant-prefixed keys, server-side encryption and path-traversal rejection.
 - Frontend Cognito tests cover missing users, expired/invalid sessions, SDK-refreshed sessions and refresh failures.
+
+
+### Phase E — completion evidence
+
+| Validation | Result |
+|---|---|
+| Backend lint | Ruff passed |
+| Infrastructure lint | cfn-lint passed, including the least-privilege DynamoDB policy |
+| Backend unit/security tests | 211 passed |
+| Synthetic dataset generation | Passed |
+| Offline synthetic end-to-end workflow | Passed |
+| Dependency vulnerability audit | pip-audit passed |
+| Python static analysis | Bandit passed |
+| Secret scanning | Gitleaks passed |
+| Frontend session tests | 8 frontend tests passed |
+| Frontend type check/build | Astro check and production build passed |
+
+**Merged implementation:** PR #12 (application security controls and test matrix), merge commit `bf37f09eeb47c5ee7ac8d3707c48748b3800a7bb`; PR #13 (DynamoDB least-privilege update permission), merge commit `3f08d971a2f25a490cb55f286994a4bcb978dfcf`.
+
+**CI evidence:** Phase E final application commit `f562909f313fc655e2f16ba894fa815511a747eb` passed backend CI run [47022369341](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369341), security run [47022369409](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369409), and frontend run [47022369490](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47022369490). The IAM least-privilege follow-up head `726b506ecee6a587b7bd7b0bd239e4df04aff052` passed backend CI [47023121057](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47023121057) and security CI [47023120920](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47023120920).
+
+**Explicitly not verified:** no AWS account was accessed or changed. Deployed Cognito configuration, live IAM evaluation, S3/DynamoDB runtime policies, Cost Explorer role assumption, backup restoration and disaster recovery remain release-gated for Phase H and require separate owner approval. This does not invalidate the completed repository-level Phase E work.
