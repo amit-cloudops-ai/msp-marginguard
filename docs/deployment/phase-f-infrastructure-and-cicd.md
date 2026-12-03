@@ -33,17 +33,18 @@ The IAM OIDC provider must trust `token.actions.githubusercontent.com`. Restrict
 
 Do not trust all branches or all repositories. Separate deployment roles by environment. The backend role needs the SAM/CloudFormation deployment permissions for the named stack, Lambda/API Gateway/Cognito/DynamoDB/S3/CloudWatch resources and narrowly scoped `iam:PassRole` for the Lambda execution role. The frontend role should have only `s3:ListBucket`, `s3:PutObject`, `s3:DeleteObject` on the frontend bucket and `cloudfront:CreateInvalidation` on the named distribution. Review exact permissions against the generated change set before first use.
 
-The repository workflows never run deployment on push or pull request. `deploy-prepare.yml` is manual and uses `sam deploy --no-execute-changeset`; it may upload deployment artifacts and create a change set but does not execute the stack change. `deploy-execute.yml` is a separate manual workflow, protected by the matching GitHub Environment, validates the selected change set and requires the typed value `EXECUTE`. `deploy-frontend.yml` is separately manual and requires `DEPLOY_FRONTEND`.
+The repository workflows never run deployment on push or pull request. Create the private artifact bucket through its own reviewed change set first. `deploy-prepare.yml` then requires that existing bucket and uses `sam deploy --no-execute-changeset`; it uploads packages to the supplied bucket and creates a change set but does not execute the stack change or create a hidden managed bucket. `deploy-execute.yml` is a separate manual workflow, protected by the matching GitHub Environment, validates the selected change set and requires the typed value `EXECUTE`. `deploy-frontend.yml` is separately manual and requires `DEPLOY_FRONTEND`.
 
 ## Change-set and rollback procedure
 
 1. Review CI results and the exact commit SHA being released.
-2. Dispatch `deploy-prepare.yml` for one environment and one stack name.
-3. Inspect the generated CloudFormation change set. Reject unexpected replacements/deletions, public S3 access, wildcard IAM, or unexplained spend.
-4. Confirm the API stack outputs and parameter values; use a unique stack name for each environment.
-5. Execute through `deploy-execute.yml` only after the protected environment approval and typed confirmation.
-6. For rollback, stop subsequent frontend releases, inspect CloudFormation stack events, and use a reviewed rollback/change set. Retained DynamoDB and S3 resources are not deleted by stack removal. Do not manually delete or replace retained data stores as a rollback shortcut.
-7. For a frontend rollback, restore the previous versioned objects from S3 or redeploy the previous successful artifact, then invalidate CloudFront paths.
+2. Prepare and review the artifact-bucket change set with `deploy-auxiliary-prepare.yml` (stack type `artifacts`), then execute it through the protected execution workflow. Save its bucket-name output.
+3. Dispatch `deploy-prepare.yml` for one environment and one stack name.
+4. Inspect the generated CloudFormation change set. Reject unexpected replacements/deletions, public S3 access, wildcard IAM, or unexplained spend.
+5. Confirm the API stack outputs and parameter values; use a unique stack name for each environment.
+6. Execute through `deploy-execute.yml` only after the protected environment approval and typed confirmation.
+7. For rollback, stop subsequent frontend releases, inspect CloudFormation stack events, and use a reviewed rollback/change set. Retained DynamoDB and S3 resources are not deleted by stack removal. Do not manually delete or replace retained data stores as a rollback shortcut.
+8. For a frontend rollback, restore the previous versioned objects from S3 or redeploy the previous successful artifact, then invalidate CloudFront paths.
 
 CloudFormation change sets make the proposed stack changes reviewable; they do not replace backup/restore testing. The DynamoDB table is configured for point-in-time recovery and the S3 buckets are versioned, but live restore tests remain a deployment/release gate.
 

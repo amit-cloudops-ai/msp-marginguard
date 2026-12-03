@@ -88,6 +88,7 @@ def test_frontend_and_supporting_stack_deployments_are_manual():
 
 
 def test_dependency_locks_are_committed_and_used_by_ci():
+    assert (ROOT / "infra" / "template-artifacts.yaml").is_file()
     assert (ROOT / "uv.lock").is_file()
     assert (ROOT / "backend" / "requirements.txt").is_file()
     assert (ROOT / "frontend" / "package-lock.json").is_file()

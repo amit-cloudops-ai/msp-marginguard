@@ -4,6 +4,7 @@ This directory contains deployment candidates. None of these templates has been 
 
 | Template | Purpose | Deployment boundary |
 |---|---|---|
+| `template-artifacts.yaml` | Private, versioned SAM packaging bucket with lifecycle expiry | Separate CloudFormation stack; create before preparing API change sets |
 | `template-api.yaml` | Cognito, API Gateway, Lambda, DynamoDB, private upload/cache S3, alarms and dashboard | SAM change set; execute separately after owner approval |
 | `template-frontend.yaml` | Private S3 origin, CloudFront OAC, HTTPS, clean URLs, security headers | Separate CloudFormation stack |
 | `template-budget.yaml` | Account-level monthly AWS cost notifications | Separate stack; requires owner-approved USD limit and notification email |
@@ -28,10 +29,10 @@ The budget template creates actual and forecasted email notifications. AWS Budge
 
 1. Run CI, SAM validation/build and cfn-lint.
 2. Configure GitHub OIDC trust for this repository and the protected environment subject; no long-lived AWS access keys.
-3. Dispatch the prepare workflow to package and create a CloudFormation change set without executing it.
-4. Review the change set for replacements, deletions, IAM changes, public access and cost impact.
-5. Execute only through the separate manual workflow after the production GitHub Environment approval and typed confirmation.
-6. Deploy the frontend separately, then verify the CloudFront URL, private S3 denial, HTTPS, cache headers and Cognito/API connectivity.
-7. Deploy the budget alert only after the owner approves its USD limit and email subscriber.
+3. Create the private artifact bucket stack and execute its reviewed change set once; copy its output bucket name. 4. Dispatch the API prepare workflow with that existing bucket to package and create a CloudFormation change set without executing it.
+5. Review the change set for replacements, deletions, IAM changes, public access and cost impact.
+6. Execute only through the separate manual workflow after the production GitHub Environment approval and typed confirmation.
+7. Deploy the frontend separately, then verify the CloudFront URL, private S3 denial, HTTPS, cache headers and Cognito/API connectivity.
+8. Deploy the budget alert only after the owner approves its USD limit and email subscriber.
 
 See `docs/deployment/phase-f-infrastructure-and-cicd.md` for the full runbook and IAM trust requirements.

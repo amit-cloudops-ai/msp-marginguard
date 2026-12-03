@@ -45,7 +45,7 @@ jobs:
       - name: Python lint
         run: uv run --locked ruff check backend scripts
       - name: Infrastructure lint
-        run: uv run --locked cfn-lint infra/template-api.yaml infra/template-frontend.yaml infra/template-budget.yaml
+        run: uv run --locked cfn-lint infra/template-api.yaml infra/template-frontend.yaml infra/template-budget.yaml infra/template-artifacts.yaml
       - name: Unit tests
         run: uv run --locked pytest -q
       - name: Generate deterministic synthetic dataset
