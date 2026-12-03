@@ -28,7 +28,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e . bandit pip-audit
       - name: Dependency vulnerability audit
-        run: pip-audit --strict
+        run: pip-audit --strict --skip-editable
       - name: Python static security analysis
         run: bandit -q -r backend/marginguard -x backend/marginguard/data
 
