@@ -13,6 +13,7 @@ Parameters:
   AcmCertificateArn:
     Type: String
     Default: ""
+    AllowedPattern: '^$|^arn:aws[a-zA-Z-]*:acm:us-east-1:[0-9]{12}:certificate/.+$'
     Description: Optional ACM certificate ARN issued in us-east-1 for AlternateDomainName.
 Conditions:
   HasCustomDomain: !Not [!Equals [!Ref AlternateDomainName, ""]]
