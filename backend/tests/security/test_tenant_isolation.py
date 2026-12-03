@@ -42,7 +42,8 @@ def test_in_memory_reads_never_return_another_tenants_records():
     repository = InMemoryRepository()
     for tenant in ("tenant-a", "tenant-b"):
         repository.put_many_atomic(tenant, [{
-            "_entity_type": "customer", "tenant_id": tenant, "id": tenant + "-customer"
+            "_entity_type": "customer", "tenant_id": tenant, "id": tenant + "-customer",
+            "source": {"system": "fixture", "record_id": tenant + "-customer"}
         }])
     assert repository.get("tenant-a", "customer", "tenant-b-customer") is None
     assert [row["tenant_id"] for row in repository.list("tenant-a", "customer")] == ["tenant-a"]
