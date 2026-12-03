@@ -3,6 +3,33 @@ Transform: AWS::Serverless-2016-10-31
 Description: MSP MarginGuard authenticated ingestion and read-only AWS Cost Explorer API (no deployment performed)
 
 Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, production]
+  ApiThrottleRateLimit:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 100
+  ApiThrottleBurstLimit:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 200
+  LambdaReservedConcurrency:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 50
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues: [DEBUG, INFO, WARNING, ERROR]
+  AlarmTopicArn:
+    Type: String
+    Default: ""
+    Description: Optional existing SNS topic ARN for CloudWatch alarm notifications.
   TenantRequestsPerMinute:
     Type: Number
     Default: 10
@@ -34,6 +61,9 @@ Parameters:
     AllowedPattern: "^arn:aws:bedrock:[a-z0-9-]+:(|[0-9]{12}):(foundation-model|inference-profile)/[A-Za-z0-9.:/_-]+$"
     Description: Exact model or inference-profile ARN allowed for InvokeModel; no wildcard
 
+Conditions:
+  HasAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, ""]]
+
 Globals:
   Function:
     Runtime: python3.12
@@ -42,11 +72,11 @@ Globals:
     MemorySize: 512
     Environment:
       Variables:
-        APP_ENV: production
+        APP_ENV: !Ref EnvironmentName
         DATA_TABLE_NAME: !Ref MarginGuardData
         UPLOAD_BUCKET_NAME: !Ref MarginGuardUploads
         TENANT_REQUESTS_PER_MINUTE: !Ref TenantRequestsPerMinute
-        LOG_LEVEL: INFO
+        LOG_LEVEL: !Ref LogLevel
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         BEDROCK_REGION: !Ref AWS::Region
         AGENT_MAX_TOKENS: "1800"
@@ -108,8 +138,8 @@ Resources:
                 - !Ref MarginGuardUserPoolClient
         DefaultAuthorizer: CognitoJwtAuthorizer
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 10
-        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: !Ref ApiThrottleBurstLimit
+        ThrottlingRateLimit: !Ref ApiThrottleRateLimit
       CorsConfiguration:
         AllowOrigins: [!Ref AllowedOrigin]
         AllowHeaders: [authorization, content-type, x-import-profile, x-tenant-id]
@@ -201,13 +231,13 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 25
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !Ref LambdaReservedConcurrency
       Environment:
         Variables:
           COGNITO_CLIENT_IDS: !Ref MarginGuardUserPoolClient
           DATA_TABLE_NAME: !Ref MarginGuardData
           UPLOAD_BUCKET_NAME: !Ref MarginGuardUploads
-          TENANT_REQUESTS_PER_MINUTE: "10"
+          TENANT_REQUESTS_PER_MINUTE: !Ref TenantRequestsPerMinute
       Policies:
         - Statement:
             - Sid: TenantDataAccess
@@ -388,6 +418,157 @@ Resources:
     Properties:
       LogGroupName: !Sub /aws/lambda/${MarginGuardApiFunction}
       RetentionInDays: !Ref LambdaLogRetentionDays
+
+
+  ApiLambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-errors"
+      AlarmDescription: API Lambda returned one or more unhandled errors in five minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MarginGuardApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref "AWS::NoValue"]
+
+  ApiLambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-throttles"
+      AlarmDescription: API Lambda concurrency throttling detected.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MarginGuardApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref "AWS::NoValue"]
+
+  ApiLambdaP95DurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-p95-duration"
+      AlarmDescription: API Lambda p95 duration is approaching the configured timeout.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MarginGuardApiFunction
+      ExtendedStatistic: p95
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 20000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref "AWS::NoValue"]
+
+  ApiGateway5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-api-5xx"
+      AlarmDescription: HTTP API 5xx responses detected.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref MarginGuardApi
+        - Name: Stage
+          Value: "$default"
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref "AWS::NoValue"]
+
+  DataTableThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-dynamodb-throttles"
+      AlarmDescription: DynamoDB table throttled one or more requests.
+      Namespace: AWS/DynamoDB
+      MetricName: ThrottledRequests
+      Dimensions:
+        - Name: TableName
+          Value: !Ref MarginGuardData
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref "AWS::NoValue"]
+
+  MarginGuardOperationsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "\${AWS::StackName}-\${EnvironmentName}"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "API Lambda invocations, errors and throttles",
+                "region": "\${AWS::Region}",
+                "view": "timeSeries",
+                "stacked": false,
+                "period": 300,
+                "metrics": [
+                  [ "AWS/Lambda", "Invocations", "FunctionName", "\${MarginGuardApiFunction}" ],
+                  [ ".", "Errors", ".", "." ],
+                  [ ".", "Throttles", ".", "." ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "HTTP API requests and 5xx responses",
+                "region": "\${AWS::Region}",
+                "view": "timeSeries",
+                "period": 300,
+                "metrics": [
+                  [ "AWS/ApiGateway", "Count", "ApiId", "\${MarginGuardApi}", "Stage", "$default" ],
+                  [ ".", "5xx", ".", ".", ".", "." ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "DynamoDB consumed capacity and throttles",
+                "region": "\${AWS::Region}",
+                "view": "timeSeries",
+                "period": 300,
+                "metrics": [
+                  [ "AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "\${MarginGuardData}" ],
+                  [ ".", "ConsumedWriteCapacityUnits", ".", "." ],
+                  [ ".", "ThrottledRequests", ".", "." ]
+                ]
+              }
+            }
+          ]
+        }
 
 Outputs:
   ApiUrl:

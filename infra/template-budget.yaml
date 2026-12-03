@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Optional account-level monthly AWS cost alert for MSP MarginGuard
+
+Parameters:
+  BudgetName:
+    Type: String
+    Default: msp-marginguard-monthly
+    MinLength: 1
+    MaxLength: 100
+  MonthlyLimitUsd:
+    Type: Number
+    MinValue: 1
+    Description: Owner-approved monthly budget amount in USD. Required; no default is intentionally provided.
+  AlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: Provide an email address that can receive AWS Budget notifications.
+  ActualThresholdPercent:
+    Type: Number
+    Default: 80
+    MinValue: 1
+    MaxValue: 1000
+  ForecastThresholdPercent:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 1000
+
+Resources:
+  MonthlyCostBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Ref BudgetName
+        BudgetLimit:
+          Amount: !Ref MonthlyLimitUsd
+          Unit: USD
+        TimeUnit: MONTHLY
+        BudgetType: COST
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: !Ref ActualThresholdPercent
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: !Ref ForecastThresholdPercent
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  BudgetName:
+    Value: !Ref MonthlyCostBudget
+  MonthlyLimitUsd:
+    Value: !Ref MonthlyLimitUsd

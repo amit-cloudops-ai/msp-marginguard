@@ -1,0 +1,86 @@
+name: deploy-execute
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target GitHub/AWS environment
+        type: choice
+        required: true
+        options: [development, staging, production]
+      region:
+        description: Explicit AWS region
+        type: string
+        required: true
+      stack_name:
+        description: CloudFormation stack name shown in the reviewed change set
+        type: string
+        required: true
+      change_set_name:
+        description: Exact change set name returned by deploy-prepare
+        type: string
+        required: true
+      confirmation:
+        description: Type EXECUTE only after reviewing the change set
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-execute-\${{ inputs.environment }}-\${{ inputs.stack_name }}
+  cancel-in-progress: false
+
+jobs:
+  execute-reviewed-change-set:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: aws-\${{ inputs.environment }}
+    steps:
+      - name: Require explicit typed confirmation
+        env:
+          CONFIRMATION: \${{ inputs.confirmation }}
+          TARGET_REGION: \${{ inputs.region }}
+          TARGET_STACK: \${{ inputs.stack_name }}
+          CHANGE_SET: \${{ inputs.change_set_name }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "EXECUTE" ]]
+          [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
+          [[ "$TARGET_STACK" =~ ^[A-Za-z][A-Za-z0-9-]{2,127}$ ]]
+          [[ -n "$CHANGE_SET" && "$CHANGE_SET" != *" "* ]]
+      - name: Configure short-lived AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: \${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: \${{ inputs.region }}
+          role-session-name: marginguard-\${{ inputs.environment }}-execute
+      - name: Verify change set and print planned actions
+        env:
+          TARGET_REGION: \${{ inputs.region }}
+          TARGET_STACK: \${{ inputs.stack_name }}
+          CHANGE_SET: \${{ inputs.change_set_name }}
+        run: |
+          set -euo pipefail
+          aws cloudformation describe-change-set \
+            --stack-name "$TARGET_STACK" \
+            --change-set-name "$CHANGE_SET" \
+            --region "$TARGET_REGION" > /tmp/change-set.json
+          jq -e '.Status == "CREATE_COMPLETE" and (.Changes | length) > 0' /tmp/change-set.json >/dev/null
+          jq -r '"Change set: " + .ChangeSetName + "\nType: " + .ChangeSetType + "\nStatus: " + .Status' /tmp/change-set.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '.Changes[] | [.Type, .ResourceChange.Action, .ResourceChange.LogicalResourceId, (.ResourceChange.Replacement // "false")] | @tsv' /tmp/change-set.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Execute reviewed change set
+        env:
+          TARGET_REGION: \${{ inputs.region }}
+          TARGET_STACK: \${{ inputs.stack_name }}
+          CHANGE_SET: \${{ inputs.change_set_name }}
+        run: |
+          set -euo pipefail
+          aws cloudformation execute-change-set \
+            --stack-name "$TARGET_STACK" \
+            --change-set-name "$CHANGE_SET" \
+            --region "$TARGET_REGION"
+          echo "CloudFormation accepted the execution request. Monitor stack events before proceeding." >> "$GITHUB_STEP_SUMMARY"

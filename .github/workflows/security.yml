@@ -10,30 +10,28 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
+  group: security-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   python-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install application and security scanners
+          enable-cache: true
+      - name: Verify and install locked dependency graph
         run: |
-          python -m pip install --upgrade pip
-          pip install -e . bandit pip-audit
+          uv lock --python 3.12
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file backend/requirements.txt
+          uv sync --locked --extra dev
       - name: Dependency vulnerability audit
-        run: |
-          # Audit the resolved third-party environment, excluding this local editable project.
-          pip freeze | grep -v '^-e ' | grep -v '^msp-marginguard==' > /tmp/audit-requirements.txt
-          pip-audit --strict -r /tmp/audit-requirements.txt
+        run: uv tool run --from pip-audit pip-audit --strict -r backend/requirements.txt
       - name: Python static security analysis
-        run: bandit -q -r backend/marginguard -x backend/marginguard/data
+        run: uv tool run --from bandit bandit -q -r backend/marginguard -x backend/marginguard/data
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -45,4 +43,4 @@ jobs:
       - name: Scan repository history for secrets
         uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}

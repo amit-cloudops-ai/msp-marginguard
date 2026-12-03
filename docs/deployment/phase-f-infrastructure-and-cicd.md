@@ -1,0 +1,67 @@
+# Phase F — Infrastructure and CI/CD hardening
+
+**Status:** implementation candidate; awaiting repository CI validation and review. No AWS account has been accessed and no infrastructure has been deployed.
+
+## Objectives and completion criteria
+
+- Reproducible Python and frontend dependency resolution, with committed lockfiles.
+- SAM validation and architecture-correct Lambda packaging in CI.
+- All CloudFormation templates linted on pull requests.
+- Separate environment configuration and stack boundaries.
+- Private S3 + CloudFront OAC frontend hosting, HTTPS-only viewer delivery and security headers.
+- Operational dashboard and alarms for API/Lambda/data-store failure signals.
+- Explicit API throttling, tenant quotas and Lambda concurrency limits.
+- Optional account-level actual/forecast cost notifications with owner-provided threshold.
+- Manual, OIDC-authenticated deployment preparation that creates but does not execute a change set.
+- A separate protected, manually dispatched change-set execution workflow.
+- A separate protected frontend deployment workflow.
+- Documented rollback, retention, deployment and recovery procedures.
+
+## Architecture and environment boundaries
+
+The API, frontend and budget are separate stacks. Use distinct stack names and resources per environment. The API stack contains the tenant data table and source-upload bucket; both have retain policies, DynamoDB point-in-time recovery, S3 versioning and lifecycle controls. The frontend stack uses a separate private S3 bucket. CloudFront OAC signs requests to the S3 REST origin; the bucket policy grants read only to the intended distribution. The S3 bucket is not a public website endpoint.
+
+CloudFront redirects viewer HTTP to HTTPS, applies HSTS, content-type, frame, referrer and permissions headers, and uses a short HTML cache plus a one-year cache for fingerprinted Astro assets. The default CloudFront hostname uses the managed certificate. Optional custom hostnames require an ACM certificate in \`us-east-1\` and DNS configuration.
+
+## GitHub Actions and OIDC setup
+
+Create GitHub Environments named \`aws-development\`, \`aws-staging\` and \`aws-production\`. Configure required reviewers for production. Set the environment variable \`AWS_DEPLOY_ROLE_ARN\` to the ARN of a dedicated role for SAM/CloudFormation operations. For the frontend environment, set \`AWS_FRONTEND_DEPLOY_ROLE_ARN\` to a separate role scoped to the frontend bucket and CloudFront distribution. Do not create long-lived IAM user keys or put AWS credentials in repository secrets.
+
+The IAM OIDC provider must trust \`token.actions.githubusercontent.com\`. Restrict the role trust policy to:
+- Audience: \`sts.amazonaws.com\`.
+- Subject: \`repo:amit-cloudops-ai/msp-marginguard:environment:aws-development\` (or the exact staging/production environment subject for the corresponding role).
+
+Do not trust all branches or all repositories. Separate deployment roles by environment. The backend role needs the SAM/CloudFormation deployment permissions for the named stack, Lambda/API Gateway/Cognito/DynamoDB/S3/CloudWatch resources and narrowly scoped \`iam:PassRole\` for the Lambda execution role. The frontend role should have only \`s3:ListBucket\`, \`s3:PutObject\`, \`s3:DeleteObject\` on the frontend bucket and \`cloudfront:CreateInvalidation\` on the named distribution. Review exact permissions against the generated change set before first use.
+
+The repository workflows never run deployment on push or pull request. \`deploy-prepare.yml\` is manual and uses \`sam deploy --no-execute-changeset\`; it may upload deployment artifacts and create a change set but does not execute the stack change. \`deploy-execute.yml\` is a separate manual workflow, protected by the matching GitHub Environment, validates the selected change set and requires the typed value \`EXECUTE\`. \`deploy-frontend.yml\` is separately manual and requires \`DEPLOY_FRONTEND\`.
+
+## Change-set and rollback procedure
+
+1. Review CI results and the exact commit SHA being released.
+2. Dispatch \`deploy-prepare.yml\` for one environment and one stack name.
+3. Inspect the generated CloudFormation change set. Reject unexpected replacements/deletions, public S3 access, wildcard IAM, or unexplained spend.
+4. Confirm the API stack outputs and parameter values; use a unique stack name for each environment.
+5. Execute through \`deploy-execute.yml\` only after the protected environment approval and typed confirmation.
+6. For rollback, stop subsequent frontend releases, inspect CloudFormation stack events, and use a reviewed rollback/change set. Retained DynamoDB and S3 resources are not deleted by stack removal. Do not manually delete or replace retained data stores as a rollback shortcut.
+7. For a frontend rollback, restore the previous versioned objects from S3 or redeploy the previous successful artifact, then invalidate CloudFront paths.
+
+CloudFormation change sets make the proposed stack changes reviewable; they do not replace backup/restore testing. The DynamoDB table is configured for point-in-time recovery and the S3 buckets are versioned, but live restore tests remain a deployment/release gate.
+
+## Monitoring and cost management
+
+The API stack emits a CloudWatch dashboard and alarms for Lambda errors, throttles and p95 duration, API Gateway 5xx responses and DynamoDB throttled requests. Set \`AlarmTopicArn\` to an existing SNS topic to enable alarm actions; without it, alarms remain visible in CloudWatch but do not send notifications.
+
+The separate budget stack requires an owner-approved \`MonthlyLimitUsd\` and \`AlertEmail\`. It sends actual-spend and forecast notifications. Budgets are notifications, not hard caps. Existing API controls include per-tenant request quotas, API Gateway rate/burst throttles, Lambda reserved concurrency, bounded Cost Explorer sync and bounded Bedrock tool/token use. Keep the deployment footprint serverless; do not add NAT Gateway, EKS or always-on compute without a documented need and cost approval.
+
+## Release-gated items
+
+These cannot be truthfully marked complete until the owner approves AWS access and the corresponding live exercise:
+- Verify OIDC trust and role permissions in the target AWS account.
+- Inspect actual CloudFormation change sets and service quotas.
+- Confirm Cognito/API/CloudFront runtime configuration and DNS.
+- Verify CloudWatch alarm delivery to the approved SNS topic.
+- Deploy and confirm the AWS Budget notification subscription.
+- Exercise a DynamoDB point-in-time restore and S3 version recovery.
+- Validate rollback behavior and cost against the approved maximum spend.
+
+No AWS operation is authorized by this documentation or by a passing CI workflow.

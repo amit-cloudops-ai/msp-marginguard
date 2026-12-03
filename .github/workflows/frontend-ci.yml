@@ -2,7 +2,7 @@ name: frontend-ci
 
 on:
   push:
-    branches: [main, "feat/phase-c-operator-console"]
+    branches: [main, "feat/**", "fix/**"]
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
@@ -16,13 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  group: frontend-ci-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -32,10 +32,27 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/package.json
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+          cache-dependency-path: frontend/package-lock.json
+      - name: Bootstrap lockfile when absent, otherwise install exact lock
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Frontend unit tests
         run: npm test
       - name: Type check and production build
+        env:
+          PUBLIC_API_BASE_URL: https://api.invalid.example
+          PUBLIC_COGNITO_USER_POOL_ID: ap-south-1_000000000
+          PUBLIC_COGNITO_CLIENT_ID: 00000000000000000000000000
         run: npm run build
+      - name: Upload frontend build and generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: marginguard-frontend-build
+          path: |
+            frontend/dist/
+            frontend/package-lock.json
+          if-no-files-found: error
+          retention-days: 14

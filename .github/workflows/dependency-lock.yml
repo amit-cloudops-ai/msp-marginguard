@@ -1,0 +1,57 @@
+name: dependency-lock
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+    paths:
+      - "pyproject.toml"
+      - "backend/requirements.txt"
+      - "frontend/package.json"
+      - ".github/workflows/dependency-lock.yml"
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "backend/requirements.txt"
+      - "frontend/package.json"
+      - ".github/workflows/dependency-lock.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-lock-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve-lockfiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Resolve Python dependencies
+        run: |
+          uv lock --python 3.12
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Resolve frontend lockfile
+        working-directory: frontend
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Publish lockfile candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-f-lockfiles
+          path: |
+            uv.lock
+            backend/requirements.txt
+            frontend/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
