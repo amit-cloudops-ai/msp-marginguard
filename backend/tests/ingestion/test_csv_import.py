@@ -449,3 +449,18 @@ def test_revenue_csv_import_requires_same_tenant_customer_and_contract():
     saved = repository.list("tenant_a", "revenue")[0]
     assert saved["amount"] == "12500.00"
     assert saved["contract_id"] == "contract_001"
+
+
+def test_csv_import_treats_spreadsheet_formula_prefix_as_untrusted_text():
+    # Import stores inert strings; it never evaluates spreadsheet formulas.
+    # Any future CSV export must neutralize these values before release.
+    ingestor, repository = make_ingestor()
+    payload = (
+        b'source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n'
+        b'crm-formula,FORMULA,"=HYPERLINK(""https://attacker.invalid"",""open"")",=1+1,active,INR,Asia/Kolkata\n'
+    )
+    result = ingestor.import_csv(payload, customer_spec())
+    assert result.status == "accepted"
+    saved = repository.list("tenant_a", "customer")[0]
+    assert saved["legal_name"].startswith("=HYPERLINK(")
+    assert saved["display_name"] == "=1+1"

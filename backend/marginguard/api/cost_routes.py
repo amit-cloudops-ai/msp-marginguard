@@ -68,6 +68,12 @@ def handle_cost_route(
     path = event.get("rawPath") or ""
     method = (event.get("requestContext", {}).get("http", {}).get("method")
               or event.get("httpMethod") or "").upper()
+    # Central write guard. More restrictive operations retain tenant_admin-only checks below.
+    if (
+        method in {"POST", "PUT", "PATCH", "DELETE"}
+        and membership_resolver.role_for(actor_sub, tenant_id) not in {"tenant_admin", "operator"}
+    ):
+        raise AuthorizationError("the active tenant role cannot perform this operation")
     store = DynamoDbAccountConnectionStore(table)
     repository = DynamoDbRepository(table)
     now = datetime.now(UTC)

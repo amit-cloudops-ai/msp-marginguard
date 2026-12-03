@@ -182,8 +182,8 @@ def compute_margin(inp: MarginInput) -> MarginResult:
     cloud_cost = inp.cloud_cost
     labour_cost = inp.labour_cost
     other_cost = inp.other_direct_cost
-    assert revenue is not None and cloud_cost is not None
-    assert labour_cost is not None and other_cost is not None
+    if any(value is None for value in (revenue, cloud_cost, labour_cost, other_cost)):
+        raise ValueError("complete financial components are required after completeness validation")
 
     with localcontext(Context(prec=CALC_PRECISION)):
         direct_costs = cloud_cost + labour_cost + other_cost

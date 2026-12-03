@@ -312,7 +312,55 @@ def test_handler_returns_retryable_503_for_storage_failure(monkeypatch):
     assert json.loads(response["body"])["error"]["code"] == "persistence_unavailable"
 
 
-def test_dynamodb_membership_resolver_rejects_read_only_roles_for_import():
+def test_dynamodb_membership_resolver_allows_viewer_membership_for_read_only_routes():
     table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE", "role": "viewer"}])
-    with pytest.raises(AuthorizationError, match="no active import membership"):
+    resolver = DynamoDbMembershipResolver(table)
+    assert resolver.resolve("cognito-sub") == "tenant-a"
+    assert resolver.role_for("cognito-sub", "tenant-a") == "viewer"
+
+
+def test_dynamodb_membership_resolver_rejects_unknown_roles():
+    table = MembershipTable([{"tenant_id": "tenant-a", "status": "ACTIVE", "role": "billing_owner"}])
+    with pytest.raises(AuthorizationError, match="no active tenant membership"):
         DynamoDbMembershipResolver(table).resolve("cognito-sub")
+
+
+def test_dynamodb_membership_resolver_rejects_non_string_subject():
+    with pytest.raises(AuthorizationError, match="authenticated subject"):
+        DynamoDbMembershipResolver(MembershipTable([])).resolve(123)
+
+
+def test_viewer_cannot_import_csv_even_though_tenant_membership_is_valid(monkeypatch):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    monkeypatch.setenv("UPLOAD_BUCKET_NAME", "private-test-bucket")
+    table, s3 = FakeTable(), FakeS3()
+    resolver = InMemoryMembershipResolver(
+        {"cognito-sub-1": {"tenant-a"}}, roles={("cognito-sub-1", "tenant-a"): "viewer"}
+    )
+    monkeypatch.setattr(handler, "_dependencies", lambda: (table, s3, resolver, NoopLimiter(), None))
+    response = handler.lambda_handler(
+        event("source_id,customer_code\\n1,ACME\\n", claims=valid_claims()), SimpleNamespace()
+    )
+    assert response["statusCode"] == 403
+    assert json.loads(response["body"])["error"]["code"] == "forbidden"
+
+
+def test_unexpected_exception_details_are_not_written_to_logs(monkeypatch, caplog):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    resolver = InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}})
+    monkeypatch.setattr(handler, "_dependencies", lambda: (FakeTable(), FakeS3(), resolver, NoopLimiter(), None))
+
+    def fail_profiles():
+        raise RuntimeError("SECRET_PROVIDER_RESPONSE_SHOULD_NOT_BE_LOGGED")
+
+    monkeypatch.setattr(handler, "_load_profiles", fail_profiles)
+    response = handler.lambda_handler(
+        event("source_id,customer_code\\n1,ACME\\n", claims=valid_claims()), SimpleNamespace()
+    )
+    assert response["statusCode"] == 500
+    assert "SECRET_PROVIDER_RESPONSE_SHOULD_NOT_BE_LOGGED" not in caplog.text
+    assert "RuntimeError" in caplog.text

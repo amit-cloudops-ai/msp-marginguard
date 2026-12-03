@@ -74,3 +74,42 @@ def test_recommendation_api_persists_approval_and_audit_history(monkeypatch):
     assert history["statusCode"]==200
     assert len(audit["audit_events"])==2
     assert audit["decisions"][0]["decision"]=="APPROVED"
+
+
+def test_viewer_is_denied_every_intelligence_mutation_route(monkeypatch):
+    import marginguard.ingestion
+
+    monkeypatch.setattr(marginguard.ingestion, "DynamoDbRepository", lambda _: InMemoryRepository())
+    resolver = InMemoryMembershipResolver({"viewer": {"t1"}}, roles={("viewer", "t1"): "viewer"})
+    cases = [
+        ("/v1/customers/c1/findings/2026-11", {"customerId": "c1", "period": "2026-11"}),
+        ("/v1/customers/c1/investigations/2026-11", {"customerId": "c1", "period": "2026-11"}),
+        ("/v1/customers/c1/simulations/2026-11", {"customerId": "c1", "period": "2026-11"}),
+        ("/v1/recommendations", {}),
+        ("/v1/recommendations/action-1/decision", {"actionId": "action-1"}),
+    ]
+    for path, params in cases:
+        response = handle_intelligence_route(
+            event("POST", path, params=params, body={}),
+            tenant_id="t1", actor_sub="viewer", table=object(), resolver=resolver,
+        )
+        assert response["statusCode"] == 403, path
+
+
+def test_viewer_can_read_customer_directory(monkeypatch):
+    repo = InMemoryRepository()
+    repo.put_many_atomic("t1", [{
+        "_entity_type": "customer", "schema_version": "1.0", "tenant_id": "t1", "id": "c1",
+        "created_at": "2026-11-30T00:00:00Z", "updated_at": "2026-11-30T00:00:00Z",
+        "customer_code": "C-001", "display_name": "Customer One",
+        "source": {"system": "fixture", "record_id": "c1"},
+    }])
+    import marginguard.ingestion
+    monkeypatch.setattr(marginguard.ingestion, "DynamoDbRepository", lambda _: repo)
+    resolver = InMemoryMembershipResolver({"viewer": {"t1"}}, roles={("viewer", "t1"): "viewer"})
+    response = handle_intelligence_route(
+        event("GET", "/v1/customers"),
+        tenant_id="t1", actor_sub="viewer", table=object(), resolver=resolver,
+    )
+    assert response["statusCode"] == 200
+    assert json.loads(response["body"])["customers"][0]["id"] == "c1"
