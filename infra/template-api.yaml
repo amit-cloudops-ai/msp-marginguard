@@ -216,9 +216,22 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
                 - dynamodb:Query
-                - dynamodb:UpdateItem
                 - dynamodb:TransactWriteItems
               Resource: !GetAtt MarginGuardData.Arn
+            - Sid: TenantRateLimitCountersOnly
+              Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource: !GetAtt MarginGuardData.Arn
+              Condition:
+                ForAllValues:StringEquals:
+                  dynamodb:Attributes: [PK, SK, expires_at, request_count]
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ["TENANT#*"]
+                StringEqualsIfExists:
+                  dynamodb:ReturnValues: NONE
+                Null:
+                  dynamodb:LeadingKeys: "false"
             - Sid: ArchiveSourceUploads
               Effect: Allow
               Action:
