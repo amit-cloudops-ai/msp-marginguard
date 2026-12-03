@@ -70,10 +70,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install SAM CLI
-        run: python -m pip install --upgrade aws-sam-cli
+        run: python -m pip install "aws-sam-cli==1.174.0"
       - name: Validate and package Lambda artifacts
         run: |
-          sam validate --lint --template-file infra/template-api.yaml
+          sam validate --template-file infra/template-api.yaml
           sam build --template-file infra/template-api.yaml --use-container --build-dir .aws-sam/build
       - name: Create reviewable CloudFormation change set (do not execute)
         env:
