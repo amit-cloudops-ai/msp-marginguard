@@ -39,23 +39,23 @@ permissions:
   contents: read
   id-token: write
 concurrency:
-  group: deploy-frontend-\${{ inputs.environment }}
+  group: deploy-frontend-${{ inputs.environment }}
   cancel-in-progress: false
 jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: aws-\${{ inputs.environment }}
+    environment: aws-${{ inputs.environment }}
     steps:
       - name: Require explicit typed confirmation
         env:
-          CONFIRMATION: \${{ inputs.confirmation }}
-          BUCKET_NAME: \${{ inputs.bucket_name }}
-          DISTRIBUTION_ID: \${{ inputs.distribution_id }}
-          API_BASE_URL: \${{ inputs.api_base_url }}
-          USER_POOL_ID: \${{ inputs.cognito_user_pool_id }}
-          CLIENT_ID: \${{ inputs.cognito_client_id }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          BUCKET_NAME: ${{ inputs.bucket_name }}
+          DISTRIBUTION_ID: ${{ inputs.distribution_id }}
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          USER_POOL_ID: ${{ inputs.cognito_user_pool_id }}
+          CLIENT_ID: ${{ inputs.cognito_client_id }}
         run: |
           set -euo pipefail
           [[ "$CONFIRMATION" == "DEPLOY_FRONTEND" ]]
@@ -68,27 +68,25 @@ jobs:
       - name: Configure short-lived AWS credentials with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: \${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
-          aws-region: \${{ inputs.region }}
-          role-session-name: marginguard-\${{ inputs.environment }}-frontend
+          role-to-assume: ${{ vars.AWS_FRONTEND_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-frontend
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - name: Install locked frontend dependencies
         working-directory: frontend
         run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Build production frontend
         working-directory: frontend
         env:
-          PUBLIC_API_BASE_URL: \${{ inputs.api_base_url }}
-          PUBLIC_COGNITO_USER_POOL_ID: \${{ inputs.cognito_user_pool_id }}
-          PUBLIC_COGNITO_CLIENT_ID: \${{ inputs.cognito_client_id }}
+          PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
+          PUBLIC_COGNITO_USER_POOL_ID: ${{ inputs.cognito_user_pool_id }}
+          PUBLIC_COGNITO_CLIENT_ID: ${{ inputs.cognito_client_id }}
         run: npm run build
       - name: Publish HTML and public files with short cache
         env:
-          BUCKET_NAME: \${{ inputs.bucket_name }}
+          BUCKET_NAME: ${{ inputs.bucket_name }}
         run: |
           aws s3 sync frontend/dist "s3://$BUCKET_NAME" \
             --delete \
@@ -96,14 +94,14 @@ jobs:
             --cache-control "public,max-age=60"
       - name: Publish fingerprinted Astro assets as immutable
         env:
-          BUCKET_NAME: \${{ inputs.bucket_name }}
+          BUCKET_NAME: ${{ inputs.bucket_name }}
         run: |
           aws s3 sync frontend/dist/_astro "s3://$BUCKET_NAME/_astro/" \
             --delete \
             --cache-control "public,max-age=31536000,immutable"
       - name: Invalidate CloudFront HTML entry points
         env:
-          DISTRIBUTION_ID: \${{ inputs.distribution_id }}
+          DISTRIBUTION_ID: ${{ inputs.distribution_id }}
         run: |
           aws cloudfront create-invalidation \
             --distribution-id "$DISTRIBUTION_ID" \

@@ -34,7 +34,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: deploy-prepare-\${{ inputs.environment }}-\${{ inputs.stack_name }}
+  group: deploy-prepare-${{ inputs.environment }}-${{ inputs.stack_name }}
   cancel-in-progress: false
 
 jobs:
@@ -42,16 +42,16 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: aws-\${{ inputs.environment }}
+    environment: aws-${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate deployment inputs
         env:
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          FRONTEND_ORIGIN: \${{ inputs.allowed_origin }}
-          MODEL_ID: \${{ inputs.bedrock_model_id }}
-          MODEL_ARN: \${{ inputs.bedrock_invoke_resource_arn }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          FRONTEND_ORIGIN: ${{ inputs.allowed_origin }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+          MODEL_ARN: ${{ inputs.bedrock_invoke_resource_arn }}
         run: |
           set -euo pipefail
           [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
@@ -62,9 +62,9 @@ jobs:
       - name: Configure short-lived AWS credentials with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: \${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: \${{ inputs.region }}
-          role-session-name: marginguard-\${{ inputs.environment }}-prepare
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-prepare
       - name: Set up Python and SAM CLI
         uses: actions/setup-python@v5
         with:
@@ -77,12 +77,12 @@ jobs:
           sam build --template-file infra/template-api.yaml --use-container --build-dir .aws-sam/build
       - name: Create reviewable CloudFormation change set (do not execute)
         env:
-          TARGET_ENVIRONMENT: \${{ inputs.environment }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          TARGET_REGION: \${{ inputs.region }}
-          FRONTEND_ORIGIN: \${{ inputs.allowed_origin }}
-          MODEL_ID: \${{ inputs.bedrock_model_id }}
-          MODEL_ARN: \${{ inputs.bedrock_invoke_resource_arn }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          TARGET_REGION: ${{ inputs.region }}
+          FRONTEND_ORIGIN: ${{ inputs.allowed_origin }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+          MODEL_ARN: ${{ inputs.bedrock_invoke_resource_arn }}
         run: |
           set -euo pipefail
           sam deploy \
@@ -104,7 +104,7 @@ jobs:
       - name: Preserve packaged template as release evidence
         uses: actions/upload-artifact@v4
         with:
-          name: marginguard-api-package-\${{ inputs.environment }}
+          name: marginguard-api-package-${{ inputs.environment }}
           path: .aws-sam/build/
           if-no-files-found: error
           retention-days: 14

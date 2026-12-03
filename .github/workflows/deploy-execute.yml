@@ -30,7 +30,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: deploy-execute-\${{ inputs.environment }}-\${{ inputs.stack_name }}
+  group: deploy-execute-${{ inputs.environment }}-${{ inputs.stack_name }}
   cancel-in-progress: false
 
 jobs:
@@ -38,14 +38,14 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: aws-\${{ inputs.environment }}
+    environment: aws-${{ inputs.environment }}
     steps:
       - name: Require explicit typed confirmation
         env:
-          CONFIRMATION: \${{ inputs.confirmation }}
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          CHANGE_SET: \${{ inputs.change_set_name }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          CHANGE_SET: ${{ inputs.change_set_name }}
         run: |
           set -euo pipefail
           [[ "$CONFIRMATION" == "EXECUTE" ]]
@@ -55,14 +55,14 @@ jobs:
       - name: Configure short-lived AWS credentials with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: \${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: \${{ inputs.region }}
-          role-session-name: marginguard-\${{ inputs.environment }}-execute
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-execute
       - name: Verify change set and print planned actions
         env:
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          CHANGE_SET: \${{ inputs.change_set_name }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          CHANGE_SET: ${{ inputs.change_set_name }}
         run: |
           set -euo pipefail
           aws cloudformation describe-change-set \
@@ -74,9 +74,9 @@ jobs:
           jq -r '.Changes[] | [.Type, .ResourceChange.Action, .ResourceChange.LogicalResourceId, (.ResourceChange.Replacement // "false")] | @tsv' /tmp/change-set.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Execute reviewed change set
         env:
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          CHANGE_SET: \${{ inputs.change_set_name }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          CHANGE_SET: ${{ inputs.change_set_name }}
         run: |
           set -euo pipefail
           aws cloudformation execute-change-set \
