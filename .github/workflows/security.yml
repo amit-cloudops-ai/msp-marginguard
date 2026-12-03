@@ -25,13 +25,31 @@ jobs:
           enable-cache: true
       - name: Verify and install locked dependency graph
         run: |
-          uv lock --python 3.12
+          uv lock --check
           uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file backend/requirements.txt
           uv sync --locked --extra dev
       - name: Dependency vulnerability audit
         run: uv tool run --from pip-audit pip-audit --strict -r backend/requirements.txt
       - name: Python static security analysis
         run: uv tool run --from bandit bandit -q -r backend/marginguard -x backend/marginguard/data
+
+  frontend-dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact frontend dependency lock
+        run: npm ci --legacy-peer-deps --no-fund
+      - name: Audit frontend dependency vulnerabilities
+        run: npm audit --audit-level=high
 
   secret-scan:
     runs-on: ubuntu-latest

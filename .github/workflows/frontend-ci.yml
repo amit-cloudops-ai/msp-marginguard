@@ -31,12 +31,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Bootstrap lockfile when absent, otherwise install exact lock
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-          fi
-          npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Install exact frontend dependency lock
+        run: npm ci --legacy-peer-deps --no-fund
+      - name: Audit frontend dependency vulnerabilities
+        run: npm audit --audit-level=high
       - name: Frontend unit tests
         run: npm test
       - name: Type check and production build
