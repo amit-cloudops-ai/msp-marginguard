@@ -84,7 +84,7 @@ Phase D is implemented and CI-verified on the feature branch. The successful Git
 
 ## Phase E — security and multi-tenant hardening
 
-**Status: implementation in progress on `feat/phase-e-security-hardening`.** Do not mark complete until the security workflow and full CI pass on the final PR head and after merge.
+**Status: COMPLETE — application code, IaC hardening, security test matrix and automated CI merged in PR #12 and PR #13.**
 
 | Control | Required evidence |
 |---|---|
