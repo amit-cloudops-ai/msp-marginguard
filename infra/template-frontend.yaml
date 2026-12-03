@@ -6,18 +6,6 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, staging, production]
-  AlternateDomainName:
-    Type: String
-    Default: ""
-    Description: Optional DNS name routed to this distribution. Leave empty to use the CloudFront hostname.
-  AcmCertificateArn:
-    Type: String
-    Default: ""
-    AllowedPattern: '^$|^arn:aws[a-zA-Z-]*:acm:us-east-1:[0-9]{12}:certificate/.+$'
-    Description: Optional ACM certificate ARN issued in us-east-1 for AlternateDomainName.
-Conditions:
-  HasCustomDomain: !Not [!Equals [!Ref AlternateDomainName, ""]]
-
 Resources:
   FrontendBucket:
     Type: AWS::S3::Bucket
