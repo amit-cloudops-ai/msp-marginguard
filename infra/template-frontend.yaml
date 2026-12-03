@@ -227,8 +227,5 @@ Outputs:
     Description: HTTPS CloudFront hostname
     Value: !GetAtt FrontendDistribution.DomainName
   FrontendUrl:
-    Description: HTTPS frontend URL
-    Value: !If
-      - HasCustomDomain
-      - !Sub "https://${AlternateDomainName}"
-      - !Sub "https://${FrontendDistribution.DomainName}"
+    Description: HTTPS CloudFront distribution hostname (custom aliases may also resolve to this distribution)
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
