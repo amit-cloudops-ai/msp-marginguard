@@ -77,7 +77,6 @@ def test_recommendation_api_persists_approval_and_audit_history(monkeypatch):
 
 
 def test_viewer_is_denied_every_intelligence_mutation_route(monkeypatch):
-    import pytest
     import marginguard.ingestion
 
     monkeypatch.setattr(marginguard.ingestion, "DynamoDbRepository", lambda _: InMemoryRepository())
