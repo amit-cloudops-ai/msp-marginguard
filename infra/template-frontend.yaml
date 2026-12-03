@@ -70,12 +70,10 @@ Resources:
       FunctionCode: |
         function handler(event) {
           var request = event.request;
-          var uri = request.uri;
-          var lastSegment = uri.substring(uri.lastIndexOf('/') + 1);
-          if (uri.endsWith('/')) {
-            request.uri = uri + 'index.html';
-          } else if (!lastSegment.includes('.')) {
-            request.uri = uri + '/index.html';
+          if (request.uri === "/") {
+            request.uri = "/index.html";
+          } else if (request.uri === "/app" || request.uri === "/app/") {
+            request.uri = "/app/index.html";
           }
           return request;
         }
