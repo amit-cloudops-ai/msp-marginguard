@@ -345,3 +345,22 @@ def test_viewer_cannot_import_csv_even_though_tenant_membership_is_valid(monkeyp
     )
     assert response["statusCode"] == 403
     assert json.loads(response["body"])["error"]["code"] == "forbidden"
+
+
+def test_unexpected_exception_details_are_not_written_to_logs(monkeypatch, caplog):
+    from marginguard.api import handler
+
+    monkeypatch.setenv("COGNITO_CLIENT_IDS", "approved-client")
+    resolver = InMemoryMembershipResolver({"cognito-sub-1": {"tenant-a"}})
+    monkeypatch.setattr(handler, "_dependencies", lambda: (FakeTable(), FakeS3(), resolver, NoopLimiter(), None))
+
+    def fail_profiles():
+        raise RuntimeError("SECRET_PROVIDER_RESPONSE_SHOULD_NOT_BE_LOGGED")
+
+    monkeypatch.setattr(handler, "_load_profiles", fail_profiles)
+    response = handler.lambda_handler(
+        event("source_id,customer_code\\n1,ACME\\n", claims=valid_claims()), SimpleNamespace()
+    )
+    assert response["statusCode"] == 500
+    assert "SECRET_PROVIDER_RESPONSE_SHOULD_NOT_BE_LOGGED" not in caplog.text
+    assert "RuntimeError" in caplog.text

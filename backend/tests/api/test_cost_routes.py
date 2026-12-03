@@ -99,3 +99,21 @@ def test_viewer_cannot_trigger_cost_sync_write_route():
             tenant_id="tenant-a", actor_sub="viewer-sub", table=FakeTable(), s3=object(),
             membership_resolver=resolver,
         )
+
+
+@pytest.mark.parametrize("path,params", [
+    (f"/v1/aws/accounts/{ACCOUNT}", {"accountId": ACCOUNT}),
+    ("/v1/costs/cost-1/corrections", {"costId": "cost-1"}),
+    ("/v1/costs/cost-1/allocations", {"costId": "cost-1"}),
+])
+def test_operator_cannot_perform_tenant_admin_only_financial_or_account_actions(path, params):
+    resolver = InMemoryMembershipResolver(
+        {"operator-sub": {"tenant-a"}}, roles={("operator-sub", "tenant-a"): "operator"}
+    )
+    method = "PUT" if path.startswith("/v1/aws/accounts/") else "POST"
+    with pytest.raises(AuthorizationError, match="tenant_admin"):
+        handle_cost_route(
+            event(method, path, body={}, params=params),
+            tenant_id="tenant-a", actor_sub="operator-sub", table=FakeTable(), s3=object(),
+            membership_resolver=resolver,
+        )
