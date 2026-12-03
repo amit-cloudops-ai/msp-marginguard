@@ -1,0 +1,121 @@
+name: deploy-prepare
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target GitHub/AWS environment
+        type: choice
+        required: true
+        options: [dev, staging, production]
+      region:
+        description: Explicit AWS region
+        type: string
+        required: true
+      stack_name:
+        description: Unique CloudFormation stack name for this environment
+        type: string
+        required: true
+      artifact_bucket:
+        description: Existing private deployment bucket created from template-artifacts.yaml
+        type: string
+        required: true
+      allowed_origin:
+        description: Exact HTTPS frontend origin
+        type: string
+        required: true
+      bedrock_model_id:
+        description: Owner-approved Bedrock model or inference profile ID
+        type: string
+        required: true
+      bedrock_invoke_resource_arn:
+        description: Exact owner-approved Bedrock model/inference-profile ARN
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-prepare-${{ inputs.environment }}-${{ inputs.stack_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-change-set:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: aws-${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment inputs
+        env:
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          ARTIFACT_BUCKET: ${{ inputs.artifact_bucket }}
+          FRONTEND_ORIGIN: ${{ inputs.allowed_origin }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+          MODEL_ARN: ${{ inputs.bedrock_invoke_resource_arn }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
+          [[ "$TARGET_STACK" =~ ^[A-Za-z][A-Za-z0-9-]{2,127}$ ]]
+          [[ "$ARTIFACT_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          [[ "$FRONTEND_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]]
+          [[ -n "$MODEL_ID" && "$MODEL_ID" != *"*"* ]]
+          [[ "$MODEL_ARN" =~ ^arn:aws:bedrock:[a-z0-9-]+:([0-9]{12})?:(foundation-model|inference-profile)/[A-Za-z0-9.:/_-]+$ ]]
+      - name: Configure short-lived AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-prepare
+      - name: Set up Python and SAM CLI
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SAM CLI
+        run: python -m pip install "aws-sam-cli==1.174.0"
+      - name: Validate SAM template
+        run: sam validate --template-file infra/template-api.yaml
+      - name: Enable ARM64 emulation on the x86 GitHub runner
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Package Lambda artifacts with the pinned ARM64 SAM image
+        run: sam build --template-file infra/template-api.yaml --use-container --build-image MarginGuardApiFunction=public.ecr.aws/sam/build-python3.12:1.174.0 --build-dir .aws-sam/build
+      - name: Create reviewable CloudFormation change set (do not execute)
+        env:
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          TARGET_REGION: ${{ inputs.region }}
+          ARTIFACT_BUCKET: ${{ inputs.artifact_bucket }}
+          FRONTEND_ORIGIN: ${{ inputs.allowed_origin }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+          MODEL_ARN: ${{ inputs.bedrock_invoke_resource_arn }}
+        run: |
+          set -euo pipefail
+          sam deploy \
+            --template-file .aws-sam/build/template.yaml \
+            --stack-name "$TARGET_STACK" \
+            --region "$TARGET_REGION" \
+            --s3-bucket "$ARTIFACT_BUCKET" \
+            --no-confirm-changeset \
+            --no-execute-changeset \
+            --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
+            --parameter-overrides \
+              EnvironmentName="$TARGET_ENVIRONMENT" \
+              AllowedOrigin="$FRONTEND_ORIGIN" \
+              BedrockModelId="$MODEL_ID" \
+              BedrockInvokeResourceArn="$MODEL_ARN"
+          echo "### Change set created; not executed" >> "$GITHUB_STEP_SUMMARY"
+          aws cloudformation list-change-sets --stack-name "$TARGET_STACK" --region "$TARGET_REGION" \
+            --query 'Summaries[].[ChangeSetName,Status,CreationTime]' --output table | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve packaged template as release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: marginguard-api-package-${{ inputs.environment }}
+          path: .aws-sam/build/
+          if-no-files-found: error
+          retention-days: 14

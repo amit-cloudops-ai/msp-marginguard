@@ -16,24 +16,40 @@ concurrency:
 jobs:
   python-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install application and security scanners
+          enable-cache: true
+      - name: Verify and install locked dependency graph
         run: |
-          python -m pip install --upgrade pip
-          pip install -e . bandit pip-audit
+          uv lock --check
+          uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file backend/requirements.txt
+          uv sync --locked --extra dev
       - name: Dependency vulnerability audit
-        run: |
-          # Audit the resolved third-party environment, excluding this local editable project.
-          pip freeze | grep -v '^-e ' | grep -v '^msp-marginguard==' > /tmp/audit-requirements.txt
-          pip-audit --strict -r /tmp/audit-requirements.txt
+        run: uv tool run --from pip-audit pip-audit --strict -r backend/requirements.txt
       - name: Python static security analysis
-        run: bandit -q -r backend/marginguard -x backend/marginguard/data
+        run: uv tool run --from bandit bandit -q -r backend/marginguard -x backend/marginguard/data
+
+  frontend-dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact frontend dependency lock
+        run: npm ci --legacy-peer-deps --no-fund
+      - name: Audit frontend dependency vulnerabilities
+        run: npm audit --audit-level=high
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -42,7 +58,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Set up Go for the pinned Gitleaks CLI
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.0"
       - name: Scan repository history for secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.24.3
+          "$HOME/go/bin/gitleaks" detect --source . --redact --no-banner --exit-code 1

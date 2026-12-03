@@ -1,0 +1,108 @@
+name: deploy-auxiliary-prepare
+on:
+  workflow_dispatch:
+    inputs:
+      stack_type:
+        description: Supporting infrastructure stack
+        type: choice
+        required: true
+        options: [artifacts, frontend, budget]
+      environment:
+        description: Target protected GitHub/AWS environment
+        type: choice
+        required: true
+        options: [dev, staging, production]
+      region:
+        description: Explicit AWS region
+        type: string
+        required: true
+      stack_name:
+        description: Unique CloudFormation stack name
+        type: string
+        required: true
+      monthly_limit_usd:
+        description: Owner-approved monthly AWS budget in USD (budget stack only)
+        type: string
+        required: false
+      alert_email:
+        description: Budget notification email (budget stack only)
+        type: string
+        required: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: auxiliary-prepare-${{ inputs.environment }}-${{ inputs.stack_name }}
+  cancel-in-progress: false
+jobs:
+  prepare-supporting-stack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: aws-${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure short-lived AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-aux-prepare
+      - name: Validate inputs and select template
+        env:
+          STACK_TYPE: ${{ inputs.stack_type }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          MONTHLY_LIMIT: ${{ inputs.monthly_limit_usd }}
+          ALERT_EMAIL: ${{ inputs.alert_email }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
+          [[ "$TARGET_STACK" =~ ^[A-Za-z][A-Za-z0-9-]{2,127}$ ]]
+          if [[ "$STACK_TYPE" == "artifacts" ]]; then
+            TEMPLATE="infra/template-artifacts.yaml"
+            jq -n --arg env "$TARGET_ENVIRONMENT" \
+              '[{"ParameterKey":"EnvironmentName","ParameterValue":$env}]' > /tmp/parameters.json
+          elif [[ "$STACK_TYPE" == "frontend" ]]; then
+            TEMPLATE="infra/template-frontend.yaml"
+            jq -n --arg env "$TARGET_ENVIRONMENT" \
+              '[{"ParameterKey":"EnvironmentName","ParameterValue":$env}]' > /tmp/parameters.json
+          else
+            TEMPLATE="infra/template-budget.yaml"
+            [[ "$MONTHLY_LIMIT" =~ ^[0-9]+([.][0-9]{1,2})?$ ]]
+            awk -v n="$MONTHLY_LIMIT" 'BEGIN { exit !(n >= 1) }'
+            [[ "$ALERT_EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$ ]]
+            jq -n --arg name "$TARGET_STACK" --arg amount "$MONTHLY_LIMIT" --arg email "$ALERT_EMAIL" \
+              '[{"ParameterKey":"BudgetName","ParameterValue":$name},{"ParameterKey":"MonthlyLimitUsd","ParameterValue":$amount},{"ParameterKey":"AlertEmail","ParameterValue":$email}]' > /tmp/parameters.json
+          fi
+          echo "TEMPLATE=$TEMPLATE" >> "$GITHUB_ENV"
+      - name: Create and wait for a reviewable change set (never execute)
+        env:
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+        run: |
+          set -euo pipefail
+          if aws cloudformation describe-stacks --stack-name "$TARGET_STACK" --region "$TARGET_REGION" >/dev/null 2>&1; then
+            CHANGE_SET_TYPE=UPDATE
+          else
+            CHANGE_SET_TYPE=CREATE
+          fi
+          CHANGE_SET_NAME="marginguard-${CHANGE_SET_TYPE,,}-$(date -u +%Y%m%d%H%M%S)"
+          aws cloudformation create-change-set \
+            --stack-name "$TARGET_STACK" \
+            --change-set-name "$CHANGE_SET_NAME" \
+            --change-set-type "$CHANGE_SET_TYPE" \
+            --template-body "file://$TEMPLATE" \
+            --parameters file:///tmp/parameters.json \
+            --region "$TARGET_REGION"
+          if ! aws cloudformation wait change-set-create-complete \
+            --stack-name "$TARGET_STACK" --change-set-name "$CHANGE_SET_NAME" --region "$TARGET_REGION"; then
+            aws cloudformation describe-change-set --stack-name "$TARGET_STACK" --change-set-name "$CHANGE_SET_NAME" \
+              --region "$TARGET_REGION" --query '{Status:Status,Reason:StatusReason}' --output json
+            exit 1
+          fi
+          aws cloudformation describe-change-set --stack-name "$TARGET_STACK" --change-set-name "$CHANGE_SET_NAME" \
+            --region "$TARGET_REGION" --query '{Name:ChangeSetName,Type:ChangeSetType,Status:Status,Changes:Changes[].ResourceChange.{Action:Action,LogicalId:LogicalResourceId,Replacement:Replacement}}' \
+            --output json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Change set prepared only. Execute it separately through deploy-execute.yml after review and environment approval." >> "$GITHUB_STEP_SUMMARY"
