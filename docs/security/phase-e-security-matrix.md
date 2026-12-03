@@ -75,3 +75,14 @@ Phase E is complete only when:
 5. Ruff, cfn-lint, the full Python suite, frontend CI and security workflow pass on the final PR head and after merge.
 6. `docs/STATUS.md` records exact commit/PR and CI evidence.
 7. AWS-specific controls are clearly marked unverified until owner-approved AWS preflight; they are not simulated or claimed as passed.
+
+
+## Execution evidence — Phase E complete
+
+- Backend CI: Ruff passed, cfn-lint passed, 211 Python tests passed, deterministic synthetic dataset generation passed, and offline synthetic end-to-end demonstration passed.
+- Security CI: pip-audit dependency audit, Bandit Python static analysis and Gitleaks secret scan all passed.
+- Frontend CI: 8 unit tests passed; Astro type check and production build passed. Cognito tests cover missing users, invalid/expired sessions, refreshed session use and refresh failures.
+- IAM least-privilege regression tests verify that broad DynamoDB `UpdateItem` permission is absent and the remaining permission is limited to tenant rate-limit counters, the required attributes and no returned values.
+- Merged PRs: [#12](https://github.com/amit-cloudops-ai/msp-marginguard/pull/12) and [#13](https://github.com/amit-cloudops-ai/msp-marginguard/pull/13).
+
+**Boundary:** these are repository and CI results. They do not prove live AWS account configuration or a backup restore. Those remain in Phase H and require explicit AWS approval.
