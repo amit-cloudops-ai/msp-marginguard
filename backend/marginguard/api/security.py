@@ -38,7 +38,7 @@ class DynamoDbMembershipResolver:
         return membership.get("role", "")
 
     def resolve(self, subject: str, requested_tenant: str | None = None) -> str:
-        if not subject or len(subject) > 256:
+        if not isinstance(subject, str) or not subject or len(subject) > 256:
             raise AuthorizationError("authenticated subject is missing")
         try:
             items: list[dict[str, Any]] = []
@@ -59,15 +59,15 @@ class DynamoDbMembershipResolver:
             item for item in items
             if item.get("status") == "ACTIVE"
             and item.get("tenant_id")
-            and item.get("role") in {"tenant_admin", "operator"}
+            and item.get("role") in {"tenant_admin", "operator", "viewer"}
         ]
         if requested_tenant:
             match = next((m for m in memberships if m["tenant_id"] == requested_tenant), None)
             if match is None:
-                raise AuthorizationError("requested tenant is not an active import membership")
+                raise AuthorizationError("requested tenant is not an active membership")
             return match["tenant_id"]
         if not memberships:
-            raise AuthorizationError("no active import membership exists")
+            raise AuthorizationError("no active tenant membership exists")
         if len(memberships) > 1:
             raise AuthorizationError("select one active tenant membership")
         return memberships[0]["tenant_id"]

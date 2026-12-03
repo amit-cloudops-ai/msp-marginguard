@@ -87,3 +87,15 @@ def test_only_tenant_admin_can_link_aws_account(monkeypatch):
             tenant_id="tenant-a", actor_sub="operator-sub", table=FakeTable(), s3=object(),
             membership_resolver=resolver,
         )
+
+
+def test_viewer_cannot_trigger_cost_sync_write_route():
+    resolver = InMemoryMembershipResolver(
+        {"viewer-sub": {"tenant-a"}}, roles={("viewer-sub", "tenant-a"): "viewer"}
+    )
+    with pytest.raises(AuthorizationError, match="cannot perform"):
+        handle_cost_route(
+            event("POST", "/v1/aws/cost-sync", body={"account_id": ACCOUNT, "start": "2026-11-01", "end": "2026-11-30"}),
+            tenant_id="tenant-a", actor_sub="viewer-sub", table=FakeTable(), s3=object(),
+            membership_resolver=resolver,
+        )

@@ -23,6 +23,7 @@ from marginguard.api.cost_routes import handle_cost_route
 from marginguard.api.errors import (
     ApiError,
     AuthenticationError,
+    AuthorizationError,
     RequestError,
     UnsupportedMediaType,
 )
@@ -151,6 +152,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         )
         if cost_response is not None:
             return cost_response
+        # Membership grants visibility, not write access. Imports require a writer role.
+        if resolver.role_for(actor, tenant_id) not in {"tenant_admin", "operator"}:
+            raise AuthorizationError("the active tenant role cannot import records")
         content_type = _header(event, "content-type") or ""
         if content_type.split(";", 1)[0].strip().lower() != "text/csv":
             raise UnsupportedMediaType("content-type must be text/csv")
@@ -213,7 +217,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         LOGGER.error(json.dumps({"event": "import_persistence_error", "request_id": request_id, "tenant_id": tenant_id,
                                  "actor_sub": actor, "batch_id": batch_id, "error_type": type(exc).__name__}))
         return _json_response(503, {"request_id": request_id, "error": {"code": "persistence_unavailable", "message": "import persistence is temporarily unavailable"}})
-    except Exception:
-        LOGGER.exception(json.dumps({"event": "api_internal_error", "request_id": request_id, "tenant_id": tenant_id,
-                                     "actor_sub": actor, "batch_id": batch_id}))
+    except Exception as exc:
+        # Provider exception text can contain sensitive response details; log type only.
+        LOGGER.error(json.dumps({"event": "api_internal_error", "request_id": request_id,
+                                 "tenant_id": tenant_id, "actor_sub": actor,
+                                 "batch_id": batch_id, "error_type": type(exc).__name__}))
         return _json_response(500, {"request_id": request_id, "error": {"code": "internal_error", "message": "request could not be completed"}})

@@ -80,3 +80,31 @@ Phase C is not deployed. Cognito/API outputs must be configured at build time af
 - [ ] Live Bedrock agent quality, latency, token and cost evaluation — intentionally not run under the current AWS restriction
 
 Phase D is implemented and CI-verified on the feature branch. The successful GitHub Actions run completed Ruff, cfn-lint, all 192 Python tests, deterministic dataset generation and the offline end-to-end demonstration. The deterministic reference investigation in the offline demo is not a model response; only the separately approved Bedrock evaluator invokes the actual agent. Live Bedrock quality, latency, token and cost evaluation remains pending owner approval.
+
+
+## Phase E — security and multi-tenant hardening
+
+**Status: implementation in progress on `feat/phase-e-security-hardening`.** Do not mark complete until the security workflow and full CI pass on the final PR head and after merge.
+
+| Control | Required evidence |
+|---|---|
+| Authentication | Missing, malformed, wrong-token-use and unapproved-client requests return 401 |
+| Tenant membership | Inactive, unknown and cross-tenant selections fail closed; viewer membership is valid for read-only access |
+| Role authorization | Viewer cannot import, calculate/persist, sync, investigate, simulate, recommend or decide; operator cannot perform tenant-admin-only account linking, financial correction or shared-cost allocation |
+| Tenant data isolation | DynamoDB get/list/write keys use only the server-resolved tenant partition; cross-tenant references are rejected |
+| S3 isolation | Raw uploads and Cost Explorer cache use tenant-prefixed keys; private bucket, encryption, versioning, public-access block and TLS-only policy are asserted in IaC |
+| Input boundary | Upload size, content type/encoding, CSV syntax, duplicate/unknown columns, field lengths, canonical schema and tenant identity are validated |
+| Error/log hygiene | API errors are generic for internal failures; logs contain request metadata and exception type, not exception text or uploaded content |
+| Audit trail | Corrections, recommendations and decisions use append-only records with actor, reason/evidence and immutable IDs |
+| Dependency and code scanning | CI runs Python dependency vulnerability audit, Bandit static security checks and secret scanning |
+| Recovery controls | DynamoDB point-in-time recovery, S3 versioning and retention are configured; live restore exercise remains an AWS-gated release activity |
+
+CSV formula injection is not currently an export attack surface: the product has no CSV export endpoint and the importer treats cells as inert strings. Any future CSV/spreadsheet export must neutralize cells beginning (after leading whitespace/control characters) with `=`, `+`, `-` or `@`, and test Excel/LibreOffice-compatible quoting. Do not claim export protection until an export feature exists.
+
+A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, backup restoration or AWS account controls. Those remain unverified until the separately approved AWS preflight. No AWS actions are part of Phase E implementation.
+
+### Phase E change record
+
+- Dedicated branch created from the Phase D main commit.
+- Baseline source is the Phase D merged application; no local build or AWS command is run under the owner’s deployment restriction.
+- Membership resolution is being corrected to support viewer read access while retaining explicit write-role checks at mutating route boundaries.
