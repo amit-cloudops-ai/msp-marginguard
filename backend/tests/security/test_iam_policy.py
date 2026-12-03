@@ -1,7 +1,6 @@
 import re
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = (ROOT / "infra" / "template-api.yaml").read_text(encoding="utf-8")
 
