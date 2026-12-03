@@ -35,6 +35,16 @@ Do not trust all branches or all repositories. Separate deployment roles by envi
 
 The repository workflows never run deployment on push or pull request. Create the private artifact bucket through its own reviewed change set first. `deploy-prepare.yml` then requires that existing bucket and uses `sam deploy --no-execute-changeset`; it uploads packages to the supplied bucket and creates a change set but does not execute the stack change or create a hidden managed bucket. `deploy-execute.yml` is a separate manual workflow, protected by the matching GitHub Environment, validates the selected change set and requires the typed value `EXECUTE`. `deploy-frontend.yml` is separately manual and requires `DEPLOY_FRONTEND`.
 
+## Repository protection (owner configuration)
+
+Before enabling production dispatches, configure a `main` branch ruleset in GitHub:
+- Require pull requests; disallow force-push and branch deletion.
+- Require the following status checks: `ci / backend-and-infrastructure`, `frontend-ci / frontend`, `security / python-security`, `security / frontend-dependency-audit` and `security / secret-scan`.
+- Require branches to be up to date before merging and dismiss stale approvals after new commits.
+- Restrict deployment workflows to the protected `main` branch (the workflows also enforce this in their job conditions).
+
+Create the GitHub Environments `aws-dev`, `aws-staging` and `aws-production`. Restrict each environment to the `main` branch; require at least one independent reviewer for production. Add the environment-scoped role ARN variables described above. These are repository settings and AWS IAM trust policies, not values that a source-code commit can safely create or verify. Until an owner configures them, the deployment workflows intentionally fail closed.
+
 ## Change-set and rollback procedure
 
 1. Review CI results and the exact commit SHA being released.
@@ -57,7 +67,7 @@ The separate budget stack requires an owner-approved `MonthlyLimitUsd` and `Aler
 ## Release-gated items
 
 These cannot be truthfully marked complete until the owner approves AWS access and the corresponding live exercise:
-- Verify OIDC trust and role permissions in the target AWS account.
+- Configure the main branch ruleset and protected GitHub Environments; verify OIDC trust and role permissions in the target AWS account.
 - Inspect actual CloudFormation change sets and service quotas.
 - Confirm Cognito/API/CloudFront runtime configuration and DNS.
 - Verify CloudWatch alarm delivery to the approved SNS topic.
