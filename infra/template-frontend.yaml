@@ -54,7 +54,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub "\${AWS::StackName}-frontend-oac"
+        Name: !Sub "${AWS::StackName}-frontend-oac"
         Description: Signed CloudFront access to the private MarginGuard frontend bucket
         OriginAccessControlOriginType: s3
         SigningBehavior: always
@@ -63,7 +63,7 @@ Resources:
   FrontendRewriteFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: !Sub "\${AWS::StackName}-clean-urls"
+      Name: !Sub "${AWS::StackName}-clean-urls"
       AutoPublish: true
       FunctionConfig:
         Comment: Resolve Astro static routes to their index.html objects
@@ -85,7 +85,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "\${AWS::StackName}-html-short-cache"
+        Name: !Sub "${AWS::StackName}-html-short-cache"
         Comment: Short cache for HTML so releases become visible promptly
         MinTTL: 0
         DefaultTTL: 60
@@ -104,7 +104,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "\${AWS::StackName}-immutable-assets"
+        Name: !Sub "${AWS::StackName}-immutable-assets"
         Comment: Long-lived cache for fingerprinted Astro assets
         MinTTL: 86400
         DefaultTTL: 31536000
@@ -123,7 +123,7 @@ Resources:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
       ResponseHeadersPolicyConfig:
-        Name: !Sub "\${AWS::StackName}-security-headers"
+        Name: !Sub "${AWS::StackName}-security-headers"
         Comment: Security headers for the MarginGuard operator console
         SecurityHeadersConfig:
           ContentTypeOptions:
@@ -148,7 +148,7 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: !Sub "MSP MarginGuard \${EnvironmentName} operator console"
+        Comment: !Sub "MSP MarginGuard ${EnvironmentName} operator console"
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: PriceClass_100
@@ -212,10 +212,10 @@ Resources:
             Principal:
               Service: cloudfront.amazonaws.com
             Action: s3:GetObject
-            Resource: !Sub "\${FrontendBucket.Arn}/*"
+            Resource: !Sub "${FrontendBucket.Arn}/*"
             Condition:
               StringEquals:
-                AWS:SourceArn: !Sub "arn:\${AWS::Partition}:cloudfront::\${AWS::AccountId}:distribution/\${FrontendDistribution}"
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
 Outputs:
   FrontendBucketName:
@@ -231,5 +231,5 @@ Outputs:
     Description: HTTPS frontend URL
     Value: !If
       - HasCustomDomain
-      - !Sub "https://\${AlternateDomainName}"
-      - !Sub "https://\${FrontendDistribution.DomainName}"
+      - !Sub "https://${AlternateDomainName}"
+      - !Sub "https://${FrontendDistribution.DomainName}"
