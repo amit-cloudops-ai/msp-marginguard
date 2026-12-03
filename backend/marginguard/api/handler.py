@@ -217,7 +217,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         LOGGER.error(json.dumps({"event": "import_persistence_error", "request_id": request_id, "tenant_id": tenant_id,
                                  "actor_sub": actor, "batch_id": batch_id, "error_type": type(exc).__name__}))
         return _json_response(503, {"request_id": request_id, "error": {"code": "persistence_unavailable", "message": "import persistence is temporarily unavailable"}})
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - generic boundary must hide provider details
         # Provider exception text can contain sensitive response details; log type only.
         LOGGER.error(json.dumps({"event": "api_internal_error", "request_id": request_id,
                                  "tenant_id": tenant_id, "actor_sub": actor,
