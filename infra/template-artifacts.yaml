@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private, versioned SAM deployment artifact bucket for MSP MarginGuard
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, production]
+
+Resources:
+  DeploymentArtifactsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireCurrentDeploymentPackages
+            Status: Enabled
+            ExpirationInDays: 90
+          - Id: ExpireNoncurrentDeploymentPackages
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      Tags:
+        - Key: Application
+          Value: MSP-MarginGuard
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+Outputs:
+  DeploymentArtifactsBucketName:
+    Description: Existing private bucket passed explicitly to SAM deploy
+    Value: !Ref DeploymentArtifactsBucket
+  DeploymentArtifactsBucketArn:
+    Value: !GetAtt DeploymentArtifactsBucket.Arn
