@@ -40,32 +40,32 @@ permissions:
   contents: read
   id-token: write
 concurrency:
-  group: auxiliary-prepare-\${{ inputs.environment }}-\${{ inputs.stack_name }}
+  group: auxiliary-prepare-${{ inputs.environment }}-${{ inputs.stack_name }}
   cancel-in-progress: false
 jobs:
   prepare-supporting-stack:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: aws-\${{ inputs.environment }}
+    environment: aws-${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure short-lived AWS credentials with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: \${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: \${{ inputs.region }}
-          role-session-name: marginguard-\${{ inputs.environment }}-aux-prepare
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-aux-prepare
       - name: Validate inputs and select template
         env:
-          STACK_TYPE: \${{ inputs.stack_type }}
-          TARGET_ENVIRONMENT: \${{ inputs.environment }}
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
-          DOMAIN_NAME: \${{ inputs.alternate_domain_name }}
-          CERTIFICATE_ARN: \${{ inputs.acm_certificate_arn }}
-          MONTHLY_LIMIT: \${{ inputs.monthly_limit_usd }}
-          ALERT_EMAIL: \${{ inputs.alert_email }}
+          STACK_TYPE: ${{ inputs.stack_type }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
+          DOMAIN_NAME: ${{ inputs.alternate_domain_name }}
+          CERTIFICATE_ARN: ${{ inputs.acm_certificate_arn }}
+          MONTHLY_LIMIT: ${{ inputs.monthly_limit_usd }}
+          ALERT_EMAIL: ${{ inputs.alert_email }}
         run: |
           set -euo pipefail
           [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
@@ -91,8 +91,8 @@ jobs:
           echo "TEMPLATE=$TEMPLATE" >> "$GITHUB_ENV"
       - name: Create and wait for a reviewable change set (never execute)
         env:
-          TARGET_REGION: \${{ inputs.region }}
-          TARGET_STACK: \${{ inputs.stack_name }}
+          TARGET_REGION: ${{ inputs.region }}
+          TARGET_STACK: ${{ inputs.stack_name }}
         run: |
           set -euo pipefail
           if aws cloudformation describe-stacks --stack-name "$TARGET_STACK" --region "$TARGET_REGION" >/dev/null 2>&1; then
@@ -100,7 +100,7 @@ jobs:
           else
             CHANGE_SET_TYPE=CREATE
           fi
-          CHANGE_SET_NAME="marginguard-\${CHANGE_SET_TYPE,,}-$(date -u +%Y%m%d%H%M%S)"
+          CHANGE_SET_NAME="marginguard-${CHANGE_SET_TYPE,,}-$(date -u +%Y%m%d%H%M%S)"
           aws cloudformation create-change-set \
             --stack-name "$TARGET_STACK" \
             --change-set-name "$CHANGE_SET_NAME" \
