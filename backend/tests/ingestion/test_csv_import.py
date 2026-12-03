@@ -456,8 +456,8 @@ def test_csv_import_treats_spreadsheet_formula_prefix_as_untrusted_text():
     # Any future CSV export must neutralize these values before release.
     ingestor, repository = make_ingestor()
     payload = (
-        b'source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\\n'
-        b'crm-formula,FORMULA,"=HYPERLINK(""https://attacker.invalid"",""open"")",=1+1,active,INR,Asia/Kolkata\\n'
+        b'source_id,customer_code,legal_name,display_name,status,billing_currency,timezone\n'
+        b'crm-formula,FORMULA,"=HYPERLINK(""https://attacker.invalid"",""open"")",=1+1,active,INR,Asia/Kolkata\n'
     )
     result = ingestor.import_csv(payload, customer_spec())
     assert result.status == "accepted"
