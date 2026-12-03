@@ -423,7 +423,7 @@ Resources:
   ApiLambdaErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-errors"
+      AlarmName: !Sub "${AWS::StackName}-${EnvironmentName}-lambda-errors"
       AlarmDescription: API Lambda returned one or more unhandled errors in five minutes.
       Namespace: AWS/Lambda
       MetricName: Errors
@@ -441,7 +441,7 @@ Resources:
   ApiLambdaThrottlesAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-throttles"
+      AlarmName: !Sub "${AWS::StackName}-${EnvironmentName}-lambda-throttles"
       AlarmDescription: API Lambda concurrency throttling detected.
       Namespace: AWS/Lambda
       MetricName: Throttles
@@ -459,7 +459,7 @@ Resources:
   ApiLambdaP95DurationAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-lambda-p95-duration"
+      AlarmName: !Sub "${AWS::StackName}-${EnvironmentName}-lambda-p95-duration"
       AlarmDescription: API Lambda p95 duration is approaching the configured timeout.
       Namespace: AWS/Lambda
       MetricName: Duration
@@ -477,7 +477,7 @@ Resources:
   ApiGateway5xxAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-api-5xx"
+      AlarmName: !Sub "${AWS::StackName}-${EnvironmentName}-api-5xx"
       AlarmDescription: HTTP API 5xx responses detected.
       Namespace: AWS/ApiGateway
       MetricName: 5xx
@@ -497,7 +497,7 @@ Resources:
   DataTableThrottlesAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "\${AWS::StackName}-\${EnvironmentName}-dynamodb-throttles"
+      AlarmName: !Sub "${AWS::StackName}-${EnvironmentName}-dynamodb-throttles"
       AlarmDescription: DynamoDB table throttled one or more requests.
       Namespace: AWS/DynamoDB
       MetricName: ThrottledRequests
@@ -515,7 +515,7 @@ Resources:
   MarginGuardOperationsDashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
-      DashboardName: !Sub "\${AWS::StackName}-\${EnvironmentName}"
+      DashboardName: !Sub "${AWS::StackName}-${EnvironmentName}"
       DashboardBody: !Sub |
         {
           "widgets": [
@@ -525,12 +525,12 @@ Resources:
               "height": 6,
               "properties": {
                 "title": "API Lambda invocations, errors and throttles",
-                "region": "\${AWS::Region}",
+                "region": "${AWS::Region}",
                 "view": "timeSeries",
                 "stacked": false,
                 "period": 300,
                 "metrics": [
-                  [ "AWS/Lambda", "Invocations", "FunctionName", "\${MarginGuardApiFunction}" ],
+                  [ "AWS/Lambda", "Invocations", "FunctionName", "${MarginGuardApiFunction}" ],
                   [ ".", "Errors", ".", "." ],
                   [ ".", "Throttles", ".", "." ]
                 ]
@@ -542,11 +542,11 @@ Resources:
               "height": 6,
               "properties": {
                 "title": "HTTP API requests and 5xx responses",
-                "region": "\${AWS::Region}",
+                "region": "${AWS::Region}",
                 "view": "timeSeries",
                 "period": 300,
                 "metrics": [
-                  [ "AWS/ApiGateway", "Count", "ApiId", "\${MarginGuardApi}", "Stage", "$default" ],
+                  [ "AWS/ApiGateway", "Count", "ApiId", "${MarginGuardApi}", "Stage", "$default" ],
                   [ ".", "5xx", ".", ".", ".", "." ]
                 ]
               }
@@ -557,11 +557,11 @@ Resources:
               "height": 6,
               "properties": {
                 "title": "DynamoDB consumed capacity and throttles",
-                "region": "\${AWS::Region}",
+                "region": "${AWS::Region}",
                 "view": "timeSeries",
                 "period": 300,
                 "metrics": [
-                  [ "AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "\${MarginGuardData}" ],
+                  [ "AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${MarginGuardData}" ],
                   [ ".", "ConsumedWriteCapacityUnits", ".", "." ],
                   [ ".", "ThrottledRequests", ".", "." ]
                 ]
