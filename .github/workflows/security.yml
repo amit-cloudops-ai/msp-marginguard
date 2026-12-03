@@ -28,7 +28,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e . bandit pip-audit
       - name: Dependency vulnerability audit
-        run: pip-audit --strict --skip-editable
+        run: |
+          # Audit the resolved third-party environment, excluding this local editable project.
+          pip freeze | grep -v '^-e ' | grep -v '^msp-marginguard==' > /tmp/audit-requirements.txt
+          pip-audit --strict -r /tmp/audit-requirements.txt
       - name: Python static security analysis
         run: bandit -q -r backend/marginguard -x backend/marginguard/data
 
