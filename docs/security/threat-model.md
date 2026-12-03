@@ -52,7 +52,7 @@
 
 ## Explicit residual risks
 
-- The Lambda execution role currently requires DynamoDB `UpdateItem` for rate limiting and account sync status, and `PutItem` / `TransactWriteItems` for business writes. Because these operations share a table, the IAM policy is broader than a dedicated append-only audit store would be. The code exposes no audit update/delete route, but a separate audit table with write-only application permissions is a future hardening option. Do not describe the audit store as cryptographically immutable.
+- DynamoDB `UpdateItem` is restricted by IAM to tenant `RATE#` items and the `PK`, `SK`, `expires_at` and `request_count` attributes; `ReturnValues` is limited to `NONE`. This prevents the Lambda role from updating audit or financial records through that API. Business and audit writes still use conditional `PutItem` / `TransactWriteItems` in the shared table, and the application has no delete route or `DeleteItem` permission. The audit store is append-only at application level, not cryptographically immutable.
 - Deployed IAM, Cognito, S3 bucket policy, DynamoDB encryption/PITR, API throttles, CloudWatch access and KMS grants have not been verified against a live account.
 - Backup restoration, disaster recovery, cross-region recovery and operational incident response have not been exercised.
 - Dependency lockfiles and hash-verified installation are not yet implemented; current audit checks the resolved third-party environment.
