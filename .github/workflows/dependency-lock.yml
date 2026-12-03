@@ -42,9 +42,11 @@ jobs:
           node-version: "22.23.4"
           cache: npm
           cache-dependency-path: frontend/package.json
-      - name: Resolve frontend lockfile
+      - name: Resolve frontend lockfile from a clean dependency graph
         working-directory: frontend
-        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Publish lockfile candidate
         uses: actions/upload-artifact@v4
         with:
