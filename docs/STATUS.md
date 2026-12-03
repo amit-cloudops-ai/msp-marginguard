@@ -110,3 +110,4 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - Active viewer memberships resolve for read-only routes; CSV, cost, profitability and intelligence mutation routes enforce role checks, with account linking/corrections/shared-cost allocation tenant-admin-only.
 - Application threat model documents trust boundaries, attack scenarios and residual risks in `docs/security/threat-model.md`.
 - Raw S3 archive tests cover tenant-prefixed keys, server-side encryption and path-traversal rejection.
+- Frontend Cognito tests cover missing users, expired/invalid sessions, SDK-refreshed sessions and refresh failures.

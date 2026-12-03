@@ -57,7 +57,7 @@
 - Backup restoration, disaster recovery, cross-region recovery and operational incident response have not been exercised.
 - Dependency lockfiles and hash-verified installation are not yet implemented; current audit checks the resolved third-party environment.
 - Customer membership provisioning, revocation and offboarding remain administrator-managed. The application checks membership on each request, but the administrative lifecycle needs a separate operational control.
-- Browser session expiry/refresh and full browser-based end-to-end authorization coverage remain to be completed in the broader validation phase.
+- Full browser-based end-to-end authorization coverage remains to be completed in the broader validation phase; Cognito session expiry and refresh behavior is covered by frontend unit tests.
 - No production deployment or live Bedrock invocation has been performed.
 
 ## Security release gate
