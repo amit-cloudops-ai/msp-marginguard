@@ -53,7 +53,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub "${AWS::StackName}-frontend-oac"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-oac"
         Description: Signed CloudFront access to the private MarginGuard frontend bucket
         OriginAccessControlOriginType: s3
         SigningBehavior: always
@@ -62,7 +62,7 @@ Resources:
   FrontendRewriteFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: !Sub "${AWS::StackName}-clean-urls"
+      Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-clean-url"
       AutoPublish: true
       FunctionConfig:
         Comment: Resolve Astro static routes to their index.html objects
@@ -84,7 +84,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "${AWS::StackName}-html-short-cache"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-html"
         Comment: Short cache for HTML so releases become visible promptly
         MinTTL: 0
         DefaultTTL: 60
@@ -103,7 +103,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "${AWS::StackName}-immutable-assets"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-assets"
         Comment: Long-lived cache for fingerprinted Astro assets
         MinTTL: 86400
         DefaultTTL: 31536000
@@ -122,7 +122,7 @@ Resources:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
       ResponseHeadersPolicyConfig:
-        Name: !Sub "${AWS::StackName}-security-headers"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-headers"
         Comment: Security headers for the MarginGuard operator console
         SecurityHeadersConfig:
           ContentTypeOptions:
@@ -135,8 +135,8 @@ Resources:
             Override: true
           StrictTransportSecurity:
             AccessControlMaxAgeSec: 31536000
-            IncludeSubdomains: true
-            Preload: true
+            IncludeSubdomains: false
+            Preload: false
             Override: true
         CustomHeadersConfig:
           Items:
@@ -276,7 +276,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub "${AWS::StackName}-frontend-oac"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-oac"
         Description: Signed CloudFront access to the private MarginGuard frontend bucket
         OriginAccessControlOriginType: s3
         SigningBehavior: always
@@ -285,7 +285,7 @@ Resources:
   FrontendRewriteFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: !Sub "${AWS::StackName}-clean-urls"
+      Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-clean-url"
       AutoPublish: true
       FunctionConfig:
         Comment: Resolve Astro static routes to their index.html objects
@@ -307,7 +307,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "${AWS::StackName}-html-short-cache"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-html"
         Comment: Short cache for HTML so releases become visible promptly
         MinTTL: 0
         DefaultTTL: 60
@@ -326,7 +326,7 @@ Resources:
     Type: AWS::CloudFront::CachePolicy
     Properties:
       CachePolicyConfig:
-        Name: !Sub "${AWS::StackName}-immutable-assets"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-assets"
         Comment: Long-lived cache for fingerprinted Astro assets
         MinTTL: 86400
         DefaultTTL: 31536000
@@ -345,7 +345,7 @@ Resources:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
       ResponseHeadersPolicyConfig:
-        Name: !Sub "${AWS::StackName}-security-headers"
+        Name: !Sub "mg-${AWS::AccountId}-${EnvironmentName}-headers"
         Comment: Security headers for the MarginGuard operator console
         SecurityHeadersConfig:
           ContentTypeOptions:

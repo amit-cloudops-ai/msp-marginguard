@@ -11,7 +11,7 @@ on:
         description: Target protected GitHub/AWS environment
         type: choice
         required: true
-        options: [development, staging, production]
+        options: [dev, staging, production]
       region:
         description: Explicit AWS region
         type: string

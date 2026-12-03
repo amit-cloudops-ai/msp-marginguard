@@ -25,11 +25,11 @@ CloudFront redirects viewer HTTP to HTTPS, applies HSTS, content-type, frame, re
 
 ## GitHub Actions and OIDC setup
 
-Create GitHub Environments named `aws-development`, `aws-staging` and `aws-production`. Configure required reviewers for production. Set the environment variable `AWS_DEPLOY_ROLE_ARN` to the ARN of a dedicated role for SAM/CloudFormation operations. For the frontend environment, set `AWS_FRONTEND_DEPLOY_ROLE_ARN` to a separate role scoped to the frontend bucket and CloudFront distribution. Do not create long-lived IAM user keys or put AWS credentials in repository secrets.
+Create GitHub Environments named `aws-dev`, `aws-staging` and `aws-production`. Configure required reviewers for production. Set the environment variable `AWS_DEPLOY_ROLE_ARN` to the ARN of a dedicated role for SAM/CloudFormation operations. For the frontend environment, set `AWS_FRONTEND_DEPLOY_ROLE_ARN` to a separate role scoped to the frontend bucket and CloudFront distribution. Do not create long-lived IAM user keys or put AWS credentials in repository secrets.
 
 The IAM OIDC provider must trust `token.actions.githubusercontent.com`. Restrict the role trust policy to:
 - Audience: `sts.amazonaws.com`.
-- Subject: `repo:amit-cloudops-ai/msp-marginguard:environment:aws-development` (or the exact staging/production environment subject for the corresponding role).
+- Subject: `repo:amit-cloudops-ai/msp-marginguard:environment:aws-dev` (or the exact staging/production environment subject for the corresponding role).
 
 Do not trust all branches or all repositories. Separate deployment roles by environment. The backend role needs the SAM/CloudFormation deployment permissions for the named stack, Lambda/API Gateway/Cognito/DynamoDB/S3/CloudWatch resources and narrowly scoped `iam:PassRole` for the Lambda execution role. The frontend role should have only `s3:ListBucket`, `s3:PutObject`, `s3:DeleteObject` on the frontend bucket and `cloudfront:CreateInvalidation` on the named distribution. Review exact permissions against the generated change set before first use.
 
