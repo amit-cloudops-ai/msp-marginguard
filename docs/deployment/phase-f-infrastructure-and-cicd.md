@@ -1,6 +1,6 @@
 # Phase F — Infrastructure and CI/CD hardening
 
-**Status: COMPLETE at repository/IaC/CI level — PR #15 contains the implementation and all required CI checks passed. Owner-side GitHub/AWS configuration and live deployment remain explicitly gated. No AWS account has been accessed and no infrastructure has been deployed.
+**Status: COMPLETE at repository/IaC/CI level — PR #15 merged to main as `a1b8a84c8a0c4c400146acd7d9b0c51e2b0fafda`; all post-merge CI workflows passed. Owner-side GitHub/AWS configuration and live deployment remain explicitly gated. No AWS account has been accessed and no infrastructure has been deployed.
 
 ## Objectives and completion criteria
 
@@ -63,6 +63,14 @@ CloudFormation change sets make the proposed stack changes reviewable; they do n
 The API stack emits a CloudWatch dashboard and alarms for Lambda errors, throttles and p95 duration, API Gateway 5xx responses and DynamoDB throttled requests. Set `AlarmTopicArn` to an existing SNS topic to enable alarm actions; without it, alarms remain visible in CloudWatch but do not send notifications.
 
 The separate budget stack requires an owner-approved `MonthlyLimitUsd` and `AlertEmail`. It sends actual-spend and forecast notifications. Budgets are notifications, not hard caps. Existing API controls include per-tenant request quotas, API Gateway rate/burst throttles, Lambda reserved concurrency, bounded Cost Explorer sync and bounded Bedrock tool/token use. Keep the deployment footprint serverless; do not add NAT Gateway, EKS or always-on compute without a documented need and cost approval.
+
+## Post-merge verification
+
+- Main commit: `a1b8a84c8a0c4c400146acd7d9b0c51e2b0fafda` (PR #15).
+- Backend/infrastructure CI: [run 47030839683](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839683) — passed.
+- Frontend CI: [run 47030839697](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839697) — passed.
+- Security CI: [run 47030839674](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839674) — passed.
+- Dependency lock workflow: [run 47030839742](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839742) — passed.
 
 ## Release-gated items
 

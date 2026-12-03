@@ -137,7 +137,7 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 
 ## Phase F — infrastructure and CI/CD hardening
 
-**Status: implementation complete and all pull-request checks green in PR #15.** The work is ready for merge. No AWS deployment or account operation has been performed.
+**Status: COMPLETE — PR #15 merged to main as `a1b8a84c8a0c4c400146acd7d9b0c51e2b0fafda`; all post-merge workflows passed.** No AWS deployment or account operation has been performed.
 
 ### Delivered
 
@@ -172,7 +172,9 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 | Gitleaks repository-history scan | Passed |
 | Dependency lockfile workflow | Passed |
 
-**CI evidence:** [backend/infrastructure CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991370), [frontend CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991366), [security CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991510), [dependency lock CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991398).
+**Pull-request CI evidence:** [backend/infrastructure CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991370), [frontend CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991366), [security CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991510), [dependency lock CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47029991398).
+
+**Post-merge main CI evidence:** [backend/infrastructure CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839683), [frontend CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839697), [security CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839674), [dependency lock CI](https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47030839742). All four completed successfully.
 
 **Implementation PR:** [#15 — Phase F infrastructure and CI/CD hardening](https://github.com/amit-cloudops-ai/msp-marginguard/pull/15).
 
