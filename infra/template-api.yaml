@@ -230,7 +230,7 @@ Resources:
                   dynamodb:LeadingKeys: ["TENANT#*"]
                 StringEqualsIfExists:
                   dynamodb:ReturnValues: NONE
-                Null:
+                "Null":
                   dynamodb:LeadingKeys: "false"
             - Sid: ArchiveSourceUploads
               Effect: Allow
