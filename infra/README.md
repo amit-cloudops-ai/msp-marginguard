@@ -10,7 +10,7 @@ This directory contains deployment candidates. None of these templates has been 
 
 ## Frontend hosting
 
-The frontend template uses a regular private S3 bucket origin and CloudFront Origin Access Control with SigV4 signing. It does not enable S3 website hosting or public bucket access. The CloudFront default hostname provides HTTPS without a custom certificate. Optional custom domains require an ACM certificate in `us-east-1`, DNS validation and a DNS record pointing to the distribution.
+The frontend template uses a regular private S3 bucket origin and CloudFront Origin Access Control with SigV4 signing. It does not enable S3 website hosting or public bucket access. The CloudFront default hostname provides HTTPS without a custom certificate. A custom domain is intentionally not configured until the owner supplies the hostname, approves the DNS change and provides an ACM certificate in `us-east-1`; add it as a reviewed stack update rather than inventing domain settings.
 
 The distribution uses the low-cost `PriceClass_100` edge footprint. HTML is cached briefly; fingerprinted `/_astro/*` assets are cached for one year. The deployment workflow applies matching cache-control metadata and invalidates the HTML entry points after upload.
 

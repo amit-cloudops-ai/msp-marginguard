@@ -21,7 +21,7 @@
 
 The API, frontend and budget are separate stacks. Use distinct stack names and resources per environment. The API stack contains the tenant data table and source-upload bucket; both have retain policies, DynamoDB point-in-time recovery, S3 versioning and lifecycle controls. The frontend stack uses a separate private S3 bucket. CloudFront OAC signs requests to the S3 REST origin; the bucket policy grants read only to the intended distribution. The S3 bucket is not a public website endpoint.
 
-CloudFront redirects viewer HTTP to HTTPS, applies HSTS, content-type, frame, referrer and permissions headers, and uses a short HTML cache plus a one-year cache for fingerprinted Astro assets. The default CloudFront hostname uses the managed certificate. Optional custom hostnames require an ACM certificate in `us-east-1` and DNS configuration.
+CloudFront redirects viewer HTTP to HTTPS, applies HSTS, content-type, frame, referrer and permissions headers, and uses a short HTML cache plus a one-year cache for fingerprinted Astro assets. The default CloudFront hostname uses the managed certificate. The baseline stack uses the CloudFront-managed certificate and hostname. A custom hostname is deliberately deferred until the owner supplies the domain, approves DNS and provides an ACM certificate in `us-east-1`.
 
 ## GitHub Actions and OIDC setup
 

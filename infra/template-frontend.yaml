@@ -152,7 +152,6 @@ Resources:
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: PriceClass_100
-        Aliases: !If [HasCustomDomain, [!Ref AlternateDomainName], !Ref "AWS::NoValue"]
         Origins:
           - Id: PrivateS3Frontend
             DomainName: !GetAtt FrontendBucket.RegionalDomainName
@@ -179,12 +178,8 @@ Resources:
             Compress: true
             CachePolicyId: !Ref FrontendImmutableAssetCachePolicy
             ResponseHeadersPolicyId: !Ref FrontendSecurityHeaders
-        ViewerCertificate: !If
-          - HasCustomDomain
-          - AcmCertificateArn: !Ref AcmCertificateArn
-            SslSupportMethod: sni-only
-            MinimumProtocolVersion: TLSv1.2_2021
-          - CloudFrontDefaultCertificate: true
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
         CustomErrorResponses:
           - ErrorCode: 403
             ErrorCachingMinTTL: 0
@@ -228,5 +223,5 @@ Outputs:
     Description: HTTPS CloudFront hostname
     Value: !GetAtt FrontendDistribution.DomainName
   FrontendUrl:
-    Description: HTTPS CloudFront distribution hostname (custom aliases may also resolve to this distribution)
+    Description: HTTPS CloudFront distribution hostname
     Value: !Sub "https://${FrontendDistribution.DomainName}"
