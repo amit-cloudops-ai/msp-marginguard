@@ -77,10 +77,14 @@ jobs:
           python-version: "3.12"
       - name: Install SAM CLI
         run: python -m pip install "aws-sam-cli==1.174.0"
-      - name: Validate and package Lambda artifacts
-        run: |
-          sam validate --template-file infra/template-api.yaml
-          sam build --template-file infra/template-api.yaml --use-container --build-dir .aws-sam/build
+      - name: Validate SAM template
+        run: sam validate --template-file infra/template-api.yaml
+      - name: Enable ARM64 emulation on the x86 GitHub runner
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Package Lambda artifacts with the pinned ARM64 SAM image
+        run: sam build --template-file infra/template-api.yaml --use-container --build-image MarginGuardApiFunction=public.ecr.aws/sam/build-python3.12:1.174.0 --build-dir .aws-sam/build
       - name: Create reviewable CloudFormation change set (do not execute)
         env:
           TARGET_ENVIRONMENT: ${{ inputs.environment }}

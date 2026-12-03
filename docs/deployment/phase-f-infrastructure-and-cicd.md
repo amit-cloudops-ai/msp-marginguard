@@ -5,7 +5,7 @@
 ## Objectives and completion criteria
 
 - Reproducible Python and frontend dependency resolution, with committed lockfiles.
-- SAM validation and architecture-correct Lambda packaging in CI.
+- SAM validation and architecture-correct ARM64 Lambda packaging in CI, using QEMU emulation and a SAM build image pinned to the SAM CLI version.
 - All CloudFormation templates linted on pull requests.
 - Separate environment configuration and stack boundaries.
 - Private S3 + CloudFront OAC frontend hosting, HTTPS-only viewer delivery and security headers.

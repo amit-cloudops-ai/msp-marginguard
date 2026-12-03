@@ -58,8 +58,12 @@ jobs:
         run: python -m pip install "aws-sam-cli==1.174.0"
       - name: Validate SAM template
         run: uv run --locked sam validate --lint --template-file infra/template-api.yaml
-      - name: Build Lambda deployment package for ARM64 runtime
-        run: uv run --locked sam build --template-file infra/template-api.yaml --use-container --build-dir .aws-sam/build
+      - name: Enable ARM64 emulation on the x86 GitHub runner
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build Lambda deployment package with the pinned ARM64 SAM image
+        run: uv run --locked sam build --template-file infra/template-api.yaml --use-container --build-image MarginGuardApiFunction=public.ecr.aws/sam/build-python3.12:1.174.0 --build-dir .aws-sam/build
       - name: Upload release build and lockfile evidence
         uses: actions/upload-artifact@v4
         with:
