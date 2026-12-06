@@ -161,3 +161,13 @@ References:
 - https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html
 - https://aws.amazon.com/free/free-tier-faqs/
 - https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/avoid-charges-after-free-tier.html
+
+
+## 11. Post-merge repository verification
+
+PR #17 was merged to `main` on 6 Dec 2026 as `355826979fcb8050f428e9b1941f39af3cc880cb`. The latest PR-head CI and security workflows passed:
+- Backend/infrastructure CI: https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47619462873 — passed, including actionlint, Python lint, infrastructure lint, unit tests, synthetic offline E2E, SAM validation and ARM64 packaging.
+- Security CI: https://github.com/amit-cloudops-ai/msp-marginguard/actions/runs/47619462915 — passed, including Python security, frontend dependency audit and Gitleaks secret scan.
+- The automated P2 deployment-order finding was fixed in `infra/README.md`; its review thread was marked resolved.
+
+The repository-side Phase G deliverables are therefore merged and CI-verified. This does **not** mean the complete AWS release gate is passed: the owner must still configure protected GitHub Environments and OIDC roles, execute the read-only preflight, confirm account billing/credits/quotas, choose an eligible in-Region Bedrock model, and approve a spend ceiling. No AWS account was accessed and no resource was created by the repository work.
