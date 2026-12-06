@@ -219,3 +219,12 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - Live AWS policy evaluation, alarm delivery, budget subscription, backup restoration and rollback verification remain deployment/release gates.
 
 **Boundary:** Phase F source code, infrastructure templates, deployment workflows and CI are implemented and verified. The deployment workflows have not been dispatched; no AWS credentials were assumed and no AWS resources were created or modified.
+
+
+## AWS account-plan compatibility review (6 Dec 2026)
+
+- [x] Compared the repository's Lambda, API Gateway, Cognito, DynamoDB, S3, CloudFront, CloudWatch, CloudFormation, Budgets, Cost Explorer, IAM, STS, Bedrock and Service Quotas dependencies against AWS's official new-experience Free account service list.
+- [x] Confirmed these services are listed as available on that Free account plan; availability does not mean all usage is free.
+- [x] Identified the Nova Lite + Mumbai incompatibility for a new-experience account that prohibits cross-Region features: Nova Lite is not In-Region in Mumbai and the APAC profile is cross-Region.
+- [ ] Owner must identify whether the older and newer accounts use the new-experience Free plan or traditional/advanced AWS account experience.
+- [ ] Select a Bedrock model/region combination that works In-Region under the chosen account experience and verify invocation entitlement.
