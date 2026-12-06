@@ -18,9 +18,9 @@ The adapter calls only Cost Explorer `GetCostAndUsage`. It does not create resou
 
 ## Data identity and correction behavior
 
-Each source line is identified by the date, linked account, service, currency and metric. The ID is stable across retries. The repository's existing source-idempotency contract makes exact re-imports no-ops and rejects changed content rather than silently overwriting financial history. Tenant administrators correct a changed source through `POST /v1/costs/{costId}/corrections`, which atomically appends a reversal of the latest effective amount, a replacement and verified evidence. Subsequent syncs recognize the latest correction when its replacement matches the provider value. A further provider revision requires another correction.
+Each source line is identified by the date, linked account, service, currency and metric. The ID is stable across retries. Exact re-imports are no-ops; changed provider values are handled through the tenant-admin correction route `POST /v1/costs/{costId}/corrections`, which appends a reversal, replacement and evidence rather than overwriting financial history. The Phase A implementation record (PR #8) states that correction-aware resync recognizes the latest correction and that subsequent provider revisions require a new correction. Shared-cost allocations are also append-only and correction-aware.
 
-Cost Explorer data can be revised after the initial retrieval, including for prior periods. Therefore a forced refresh that finds a changed line raises `CostExplorerSyncConflict`. This is intentional: **v1 does not yet implement an audited correction/reversal workflow**. Do not suppress the conflict or force a second source identity. Before enabling recurring production refreshes for mutable billing periods, implement a correction ledger (reversal + replacement linked to the original source record) and test its effect on margin calculations. This is a known release gate, not a hidden limitation.
+Cost Explorer data can be revised after initial retrieval, including for prior periods. A changed line must not be silently overwritten or assigned a new source identity. The sync path should return a conflict requiring an audited correction; after applying the correction, an operator can force a resync and reallocate any replacement cost line when necessary. This correction path is implemented in the merged Phase A work, but remains unverified against live AWS responses until Phase H. This is a known release gate, not a hidden limitation.
 
 The sync writes in idempotent batches of at most 33 records to respect the existing DynamoDB transaction adapter. If a later batch fails, earlier batches remain committed; retrying the unchanged source response safely reports those rows as duplicates and writes the remainder. The response reports inserted/duplicate counts.
 
@@ -53,14 +53,15 @@ The calling service must resolve these values from authenticated server-side ten
 
 The minimum Cost Explorer action is `ce:GetCostAndUsage` on `Resource: "*"` (the API does not provide useful per-account resource scoping for this action). Keep the linked-account filter in application code and verify every returned account against the configured allowlist. Do not grant `ce:*`, Cost Explorer write actions, CUR/Glue/Athena access, or Organizations read permissions for this adapter.
 
-The S3 cache role needs `s3:GetObject` and `s3:PutObject` only on `arn:aws:s3:::<existing-private-bucket>/tenants/*/cost-explorer-cache/*`. Do not grant bucket listing or public access. The current authenticated-import Lambda policy has not yet been expanded to these permissions because the sync route and trusted tenant AWS-account connection flow are not yet wired into the API. Add these permissions only in that integration PR, with the exact bucket ARN and reviewed tenant boundary.
+The S3 cache role needs `s3:GetObject` and `s3:PutObject` only on `arn:aws:s3:::<existing-private-bucket>/tenants/*/cost-explorer-cache/*`. Do not grant bucket listing or public access. The current merged API template includes the scoped S3 cache permissions and exact-name cross-account `sts:AssumeRole` permission. Phase A/PR #8 and the API template register the account-link and sync routes. These permissions and the customer-side external-ID trust contract have passed repository-level review/CI only; they have not been evaluated against a live AWS account.
 
 ## Explicit exclusions
 
 - No CUR 2.0, Data Exports, Athena, resource-level cost data, resource ARN mapping, tags or Cost Categories.
 - No account-to-customer allocation, shared-cost distribution or FX conversion.
-- No automatic correction of revised Cost Explorer values.
-- No schedule/event rule, API route or tenant account-connection UI yet.
+- No automatic correction of revised Cost Explorer values; changes require an explicit tenant-admin correction workflow.
+- No scheduled/event-driven sync; synchronization is explicitly requested by an authenticated operator/admin.
+- Account linking and sync workflows are present in the backend and operator console; customer-side role creation remains an administrator-managed step.
 - No live AWS validation, credential check, account preflight or deployment.
 
 ## Verification
