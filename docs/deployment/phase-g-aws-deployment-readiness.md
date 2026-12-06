@@ -115,3 +115,30 @@ Phase G does **not** execute application resource creation. The first stack crea
 **Do not start creating AWS application resources yet.** The codebase is through Phase F, but Phase G has not passed its release gates. The immediate repository work now includes a safe read-only preflight workflow, the corrected stack order and reconciled Cost Explorer documentation. The workflow still needs owner-side OIDC configuration and an actual successful run. Once it passes and the account, billing, model and spend decisions are verified, the project can begin Phase H with the artifact stack and frontend infrastructure shell in the correct order.
 
 This report is an evidence-based readiness assessment, not a claim that AWS has been accessed or that any live service is healthy.
+
+
+## 9. AWS Free account plan compatibility review (6 Dec 2026)
+
+The official AWS supported-services list for the newer "Sign up for AWS (new)" experience was checked against the resources and integrations in this repository. The following project dependencies are listed as available on its Free account plan: API Gateway, Bedrock, CloudFront, CloudWatch/Logs, Cognito, DynamoDB, S3, CloudFormation, Cost Explorer, AWS Budgets, IAM, STS, Lambda and Service Quotas. The current infrastructure templates use these services; the application does not require an always-on EC2 host, NAT Gateway, EKS cluster, managed search cluster or AWS Organizations for its v1 data plane.
+
+This is service availability, not a statement that usage is free. Bedrock inference, Cost Explorer requests, S3/CloudFront transfer, logging and other metered operations can consume credits or incur costs on a paid account. The Free account plan has time/credit limits and closes when its six-month period or credits end unless upgraded. The new AWS experience also documents that multi-Region and cross-Region features are unsupported. The owner must verify whether each actual account is on this new experience or a traditional/advanced AWS account; "Free Tier" in the billing console alone does not identify that plan.
+
+### Bedrock regional constraint
+
+ADR-0005 records Amazon Nova Lite as a candidate and prefers `ap-south-1` (Mumbai) for the application data plane. Current Bedrock model documentation shows Nova Lite is not available as an in-Region model in Mumbai; the supported Mumbai option is the APAC geographic inference profile `apac.amazon.nova-lite-v1:0`, which routes across APAC Regions. That conflicts with the new AWS experience's no-cross-Region restriction. Therefore **do not lock Nova Lite + Mumbai as the deployment configuration on a new-experience Free account**.
+
+Before deployment, choose and verify one of these paths:
+1. Keep Mumbai and select a Bedrock model with in-Region inference in `ap-south-1`, after evaluating capability, price, model access and Strands compatibility; or
+2. Keep Nova Lite and select an application region where Nova Lite is supported in-Region, after reviewing latency, data residency and all dependent services; or
+3. Use an AWS account with the advanced/standard service experience if the architecture genuinely requires cross-Region inference, subject to a separate cost approval.
+
+The preflight workflow's model-catalog check is necessary but not sufficient: catalog visibility does not prove InvokeModel entitlement, in-Region operation, or compliance with account-plan restrictions.
+
+### Account-selection rule
+
+Prefer the account that has the advanced/standard AWS service experience, is cleanly dedicated to this project, has verified billing and a known credit balance, and can support the selected Bedrock model in the chosen region. If the older account is a traditional/advanced account and has no unrelated production workloads, it is the leading candidate. If the newer account is the new-experience Free account, it can support much of the v1 stack, but its cross-Region restrictions and six-month/credit expiry make it a less suitable default for a sustained deployment. Do not create a second account or upgrade either account until the plan type and account ownership are confirmed.
+
+Official references checked:
+- AWS supported services for Sign up for AWS (new): https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html
+- AWS Free account and Paid account plans: https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html
+- Amazon Nova Lite model card and regional availability: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html
