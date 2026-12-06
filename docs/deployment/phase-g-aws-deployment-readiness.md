@@ -10,7 +10,7 @@
 
 Phases A–F are merged and the recorded post-merge CI checks pass. The application and infrastructure are credible deployment candidates, but the project is not yet an AWS-ready release candidate. This audit found two repository-side release gaps that should be resolved before the first stack deployment:
 
-1. There is no dedicated, read-only AWS preflight workflow or executable preflight report to prove account identity, target-region service access, quotas and Bedrock model access before change-set creation.
+1. The initial audit found no dedicated read-only AWS preflight. This branch now adds `.github/workflows/aws-read-only-preflight.yml`, which checks the OIDC caller/account match, target-region opt-in, candidate model/profile catalog visibility and available service-quota catalogs. It has not yet been executed because the preflight role and GitHub Environment are owner-side prerequisites.
 2. The original Phase F runbook stack order was unsafe/inconsistent with the API template: the API requires an exact HTTPS `AllowedOrigin`, but the default CloudFront hostname is only known after the frontend hosting stack creates its distribution. This audit corrected the Phase F runbook to create the frontend infrastructure shell before the API stack. Frontend assets are still published only after API outputs exist.
 
 The correct order is: **artifact bucket → frontend infrastructure shell → API stack → frontend asset publication → live acceptance**. Budget notifications should be configured before or alongside the first application stack, using an owner-approved amount and alert address.
@@ -40,7 +40,7 @@ The GitHub repository connector cannot establish the current AWS account plan, b
 
 | ID | Severity | Finding | Required disposition |
 |---|---|---|---|
-| G-01 | Blocker | No read-only AWS account/region/Bedrock preflight workflow is present. | Add and run preflight before any change-set workflow. |
+| G-01 | Repository implementation added; execution blocked | Added `.github/workflows/aws-read-only-preflight.yml` for non-mutating identity, region, model-catalog and quota-catalog checks. It requires `AWS_PREFLIGHT_ROLE_ARN` in the protected environment and has not been run. | Configure read-only OIDC role/environment, execute it and attach the run evidence. |
 | G-02 | Resolved in audit branch | Phase F runbook now documents artifact → frontend infrastructure shell → API → frontend publication. | Re-run CI and merge the corrected runbook before dispatch. |
 | G-03 | Blocker | Account plan, billing state, credits, quotas, target region and maximum spend remain unverified. | Owner-side AWS preflight and explicit spend approval. |
 | G-04 | Blocker | Bedrock model/inference profile and exact invocation ARN are mandatory API parameters but remain undecided and unverified. | Select model using current region availability, access, data-routing and cost evidence. |
@@ -68,7 +68,9 @@ The following sequence resolves the CloudFront/API origin dependency.
 
 ## 5. Preflight evidence required
 
-The preflight record must include:
+The preflight workflow requires the environment-scoped variable `AWS_PREFLIGHT_ROLE_ARN` and a read-only OIDC role. Its automated output covers caller identity, account ID match, region opt-in, model/profile catalog visibility and service-quota catalog availability. The workflow does not invoke Bedrock, call Cost Explorer, inspect billing/credits or mutate resources. Those items remain manual owner verification.
+
+The complete preflight record must include:
 
 - AWS account ID and caller ARN (do not publish credentials or tokens).
 - Account plan type and billing status; remaining credits and expiry, if applicable.
@@ -100,7 +102,7 @@ Phase G does **not** execute application resource creation. The first stack crea
 | A–F merged and post-merge CI passing | PASS |
 | IaC templates and manual deployment workflows exist | PASS |
 | Correct stack dependency order documented and implemented | PASS on audit branch; merge required |
-| Read-only preflight workflow and evidence | OPEN — G-01 |
+| Read-only preflight workflow | IMPLEMENTED on audit branch; execution pending |
 | Cost Explorer source-of-truth docs reconciled | PASS on audit branch; merge required |
 | AWS account/billing/credits/quotas verified | BLOCKED — owner/AWS access |
 | Bedrock model/access/region approved | BLOCKED — owner decision + AWS verification |
@@ -110,6 +112,6 @@ Phase G does **not** execute application resource creation. The first stack crea
 
 ## 8. Audit conclusion
 
-**Do not start creating AWS application resources yet.** The codebase is through Phase F, but Phase G has not passed its release gates. The immediate repository work is to add a safe read-only preflight, correct and enforce the stack order, and reconcile the Cost Explorer documentation. Once that work is merged and the owner-side AWS/GitHub prerequisites are verified, the project can begin Phase H with the artifact stack and frontend infrastructure shell in the correct order.
+**Do not start creating AWS application resources yet.** The codebase is through Phase F, but Phase G has not passed its release gates. The immediate repository work now includes a safe read-only preflight workflow, the corrected stack order and reconciled Cost Explorer documentation. The workflow still needs owner-side OIDC configuration and an actual successful run. Once it passes and the account, billing, model and spend decisions are verified, the project can begin Phase H with the artifact stack and frontend infrastructure shell in the correct order.
 
 This report is an evidence-based readiness assessment, not a claim that AWS has been accessed or that any live service is healthy.
