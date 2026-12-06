@@ -142,3 +142,22 @@ Official references checked:
 - AWS supported services for Sign up for AWS (new): https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html
 - AWS Free account and Paid account plans: https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html
 - Amazon Nova Lite model card and regional availability: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html
+
+
+## 10. Clarification: legacy Free Tier versus new Free account plan
+
+"Free Tier account" is not enough to infer the account's service restrictions. AWS has two materially different generations:
+
+- **Legacy Free Tier:** accounts created before 15 July 2025 remain in the legacy programme. They can use the normal AWS service catalogue subject to normal account access, regional availability, IAM and quotas. The 12-month Free Tier offers expire 12 months after the first account activation; an older account can continue on standard pay-as-you-go pricing and any still-active Always Free offers. It is not automatically subject to the new sign-up experience's Free-plan service-control policy.
+- **New Free account plan:** accounts created through the new sign-up experience from 15 July 2025 choose Free or Paid. The Free plan offers a subset of AWS services, no cross-Region/multi-Region features, and closes after six months or when credits are exhausted unless upgraded. The supported-services list explicitly includes the MarginGuard core services and Bedrock, Cost Explorer, AWS Budgets, IAM, STS and Service Quotas. Service inclusion does not mean unlimited/free usage.
+- AWS's current FAQ says customers with an existing or previously held AWS account may be ineligible for the new Free plan and credits. Therefore, a second account created by an existing AWS customer should not be assumed to qualify for the full new-customer credit offer; verify the actual account state and credit balance in Billing.
+
+The two user-described accounts are therefore not interchangeable simply because both have been called "Free Tier". The likely comparison is legacy account versus new sign-up experience, but account creation date and actual plan state are not yet evidenced. The preflight should be run independently against the chosen account, and the owner must verify billing/credit status from the console.
+
+**Important correction to the earlier account advice:** upgrading a new-experience Free account to Paid does not remove its new-experience cross-Region restriction. The AWS supported-services page says cross-Region features are unsupported for both Free and Paid plans in that experience; advanced features/advanced sign-up are the path when those capabilities are required.
+
+References:
+- https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html
+- https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html
+- https://aws.amazon.com/free/free-tier-faqs/
+- https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/avoid-charges-after-free-tier.html
