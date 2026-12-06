@@ -1,6 +1,36 @@
 # STATUS (update at the end of every work session)
 
-Last updated: 3 Dec 2026
+Last updated: 6 Dec 2026
+
+## Current release position
+
+- [x] Phases A–F implementation merged to `main`.
+- [x] Phase F post-merge backend/infrastructure, frontend, security and dependency-lock workflows passed on the recorded main commit.
+- [ ] Phase G AWS deployment readiness audit — in progress on `docs/phase-g-aws-deployment-readiness`; report: `docs/deployment/phase-g-aws-deployment-readiness.md`.
+- [ ] AWS resource deployment — not started; remains a separate owner-approved Phase H activity.
+- [ ] No AWS account has been accessed and no AWS resources have been created or modified by this project session.
+
+## Phase G audit findings (6 Dec 2026)
+
+- [x] Audited main commit `0b32b0cb4bdb4f38401318f295c4767f5856fd81`, deployment workflows, SAM/CloudFormation templates, Phase F runbook, ADR-0005, security matrix and Cost Explorer documentation.
+- [x] Recorded verified CI evidence and the boundary between CI validation and live AWS verification.
+- [ ] G-01: Add and execute a read-only AWS preflight for account identity, target-region capabilities/quotas and Bedrock model access.
+- [ ] G-02: Correct the stack deployment dependency order. The API's exact HTTPS AllowedOrigin depends on the CloudFront hostname produced by the frontend infrastructure stack. Correct order: artifact bucket → frontend infrastructure shell → API stack → frontend asset publication.
+- [ ] G-03: Owner must verify AWS account plan, billing state, credits, service quotas and maximum monthly out-of-pocket spend.
+- [ ] G-04: Select and approve a Bedrock model/inference profile, exact ARN, region and data-routing implications.
+- [ ] G-05: Configure and verify protected GitHub Environments, production reviewer, main branch ruleset, OIDC provider and separate backend/frontend deployment roles.
+- [ ] G-06: Reconcile stale Cost Explorer documentation against the merged correction-aware integration code and tests.
+- [ ] G-07/G-08: Live Cognito, tenant provisioning, cross-account STS/Cost Explorer, Bedrock, S3/DynamoDB IAM, alarms, PITR restore, S3 version recovery and rollback tests remain deployment acceptance work.
+- [ ] G-09: Document controlled operator process for membership provisioning and AWS account connection rotation/offboarding; these are not self-service v1 capabilities.
+- [ ] G-10: Custom domain/DNS/ACM is optional and deferred; use CloudFront hostname for initial deployment validation.
+
+## Existing product status
+
+Phases A–F remain as recorded below. Their implementation and CI status are not reopened by Phase G. AWS account operations, live model evaluation and production deployment remain unverified.
+
+## Phase G exit gate
+
+Phase G is not complete until repository-side findings are closed, the preflight is executed and evidenced, AWS/GitHub owner-side prerequisites are verified, and the cost ceiling is approved. Phase H begins only after explicit approval to create the first AWS stack.
 
 ## Done
 - [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
