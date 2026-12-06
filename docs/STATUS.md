@@ -6,16 +6,16 @@ Last updated: 6 Dec 2026
 
 - [x] Phases A–F implementation merged to `main`.
 - [x] Phase F post-merge backend/infrastructure, frontend, security and dependency-lock workflows passed on the recorded main commit.
-- [ ] Phase G AWS deployment readiness audit — in progress on `docs/phase-g-aws-deployment-readiness`; report: `docs/deployment/phase-g-aws-deployment-readiness.md`.
+- [x] Phase G repository-side readiness audit merged to `main` via PR #17 (`355826979fcb8050f428e9b1941f39af3cc880cb`); latest PR CI and security checks passed. Live AWS preflight and owner-side configuration remain open gates; report: `docs/deployment/phase-g-aws-deployment-readiness.md`.
 - [ ] AWS resource deployment — not started; remains a separate owner-approved Phase H activity.
 - [ ] No AWS account has been accessed and no AWS resources have been created or modified by this project session.
 
 ## Phase G audit findings (6 Dec 2026)
 
-- [x] Audited main commit `0b32b0cb4bdb4f38401318f295c4767f5856fd81`, deployment workflows, SAM/CloudFormation templates, Phase F runbook, ADR-0005, security matrix and Cost Explorer documentation.
+- [x] Audited main commit `0b32b0cb4bdb4f38401318f295c4767f5856fd81`, deployment workflows, SAM/CloudFormation templates, Phase F runbook, ADR-0005, security matrix and Cost Explorer documentation; repository audit merged in PR #17 at `355826979fcb8050f428e9b1941f39af3cc880cb`.
 - [x] Recorded verified CI evidence and the boundary between CI validation and live AWS verification.
 - [x] G-01 implementation: Added `.github/workflows/aws-read-only-preflight.yml` for OIDC caller/account match, region opt-in, Bedrock model/profile catalog visibility and service-quota catalog checks. [ ] Execution remains blocked until the owner configures `AWS_PREFLIGHT_ROLE_ARN` and protected GitHub Environment.
-- [x] G-02: Corrected the Phase F deployment runbook order: artifact bucket → frontend infrastructure shell → API stack → frontend asset publication. The CloudFront hostname is now obtained before supplying the API's exact HTTPS AllowedOrigin.
+- [x] G-02: Corrected the Phase F deployment runbook and `infra/README.md` order: budget guardrail → artifact bucket → frontend infrastructure shell → API stack → frontend asset publication. The CloudFront hostname is now obtained before supplying the API's exact HTTPS AllowedOrigin.
 - [ ] G-03: Owner must verify AWS account plan, billing state, credits and maximum monthly out-of-pocket spend; the workflow only inventories quota catalogs and cannot verify billing entitlements.
 - [ ] G-04: Select and approve a Bedrock model/inference profile, exact ARN, region and data-routing implications.
 - [ ] G-05: Configure and verify protected GitHub Environments, production reviewer, main branch ruleset, OIDC provider and separate backend/frontend deployment roles.
@@ -236,3 +236,14 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - [x] Recorded that the new Free plan's core MarginGuard services are listed as available, but cross-Region features are unsupported on both new-experience Free and Paid plans.
 - [x] Recorded AWS's FAQ warning that existing/previous AWS customers may be ineligible for the new Free plan and new-customer credits.
 - [x] Addressed automated review finding: `infra/README.md` now matches the corrected artifact → frontend infrastructure shell → API → frontend asset publication order.
+
+
+## PR #17 merge verification (6 Dec 2026)
+
+- [x] PR #17 merged to `main`: https://github.com/amit-cloudops-ai/msp-marginguard/pull/17
+- [x] Merged commit: `355826979fcb8050f428e9b1941f39af3cc880cb`
+- [x] Latest PR-head CI: backend/infrastructure job passed, including workflow syntax, actionlint, lint, infrastructure lint, unit tests, offline E2E, SAM validation and ARM64 packaging.
+- [x] Latest PR-head security: Python security, frontend dependency audit and secret scan passed.
+- [x] Automated P2 review finding on deployment order was fixed in `infra/README.md` and the review thread resolved.
+- [ ] Owner-side GitHub Environments, production reviewer, branch protection/ruleset and AWS OIDC trust remain unverified/configuration tasks.
+- [ ] AWS read-only preflight has not been dispatched; no AWS account was accessed and no resources were created.
