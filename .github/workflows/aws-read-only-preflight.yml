@@ -1,0 +1,118 @@
+name: aws-read-only-preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Protected GitHub/AWS environment to inspect
+        type: choice
+        required: true
+        options: [dev, staging, production]
+      region:
+        description: Proposed application region
+        type: string
+        required: true
+      expected_account_id:
+        description: Expected 12-digit AWS account ID; workflow fails on mismatch
+        type: string
+        required: true
+      bedrock_model_id:
+        description: Candidate Bedrock model or inference-profile ID to locate
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aws-read-only-preflight-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  inspect-account:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: aws-${{ inputs.environment }}
+    steps:
+      - name: Validate preflight inputs
+        env:
+          TARGET_REGION: ${{ inputs.region }}
+          EXPECTED_ACCOUNT_ID: ${{ inputs.expected_account_id }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_REGION" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]]
+          [[ "$EXPECTED_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          [[ -n "$MODEL_ID" && "$MODEL_ID" != *"*"* ]]
+      - name: Configure read-only AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PREFLIGHT_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          role-session-name: marginguard-${{ inputs.environment }}-preflight
+      - name: Verify caller identity and target region
+        env:
+          EXPECTED_ACCOUNT_ID: ${{ inputs.expected_account_id }}
+          TARGET_REGION: ${{ inputs.region }}
+        run: |
+          set -euo pipefail
+          aws sts get-caller-identity --output json | tee /tmp/identity.json
+          ACTUAL_ACCOUNT_ID="$(jq -r '.Account' /tmp/identity.json)"
+          [[ "$ACTUAL_ACCOUNT_ID" == "$EXPECTED_ACCOUNT_ID" ]]
+          aws ec2 describe-regions --region "$TARGET_REGION" --all-regions \
+            --query "Regions[?RegionName=='$TARGET_REGION'].[RegionName,OptInStatus]" \
+            --output table | tee -a "$GITHUB_STEP_SUMMARY"
+          OPT_IN_STATUS="$(aws ec2 describe-regions --region "$TARGET_REGION" --all-regions \
+            --query "Regions[?RegionName=='$TARGET_REGION'].OptInStatus | [0]" --output text)"
+          [[ "$OPT_IN_STATUS" == "opt-in-not-required" || "$OPT_IN_STATUS" == "opted-in" ]]
+          {
+            echo "## AWS identity preflight"
+            echo "- Account: $ACTUAL_ACCOUNT_ID"
+            echo "- Caller ARN: $(jq -r '.Arn' /tmp/identity.json)"
+            echo "- Target region: $TARGET_REGION ($OPT_IN_STATUS)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect Bedrock model catalog (does not invoke a model)
+        env:
+          TARGET_REGION: ${{ inputs.region }}
+          MODEL_ID: ${{ inputs.bedrock_model_id }}
+        run: |
+          set -euo pipefail
+          aws bedrock list-foundation-models --region "$TARGET_REGION" --output json > /tmp/foundation-models.json
+          aws bedrock list-inference-profiles --region "$TARGET_REGION" --output json > /tmp/inference-profiles.json
+          jq --arg id "$MODEL_ID" -r '
+            [.modelSummaries[]? | select(.modelId == $id) | {kind:"foundation-model",id:.modelId,provider:.providerName,outputModalities:.outputModalities,inputModalities:.inputModalities}]
+            + [.inferenceProfileSummaries[]? | select(.inferenceProfileId == $id or .inferenceProfileArn == $id) | {kind:"inference-profile",id:.inferenceProfileId,arn:.inferenceProfileArn,status:.status}]
+            | .[]' /tmp/foundation-models.json /tmp/inference-profiles.json > /tmp/model-match.json
+          if [[ ! -s /tmp/model-match.json ]]; then
+            echo "::error::Candidate model/profile was not found in the selected region's catalog."
+            exit 1
+          fi
+          cat /tmp/model-match.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Catalog visibility is not proof of InvokeModel entitlement. No model invocation was performed." >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect service quota catalog without changing quotas
+        env:
+          TARGET_REGION: ${{ inputs.region }}
+        run: |
+          set -euo pipefail
+          for SERVICE in lambda apigateway cognito-idp dynamodb s3 cloudfront cloudformation cloudwatch bedrock; do
+            echo "### Service quota catalog: $SERVICE" >> "$GITHUB_STEP_SUMMARY"
+            if aws service-quotas list-service-quotas --service-code "$SERVICE" --region "$TARGET_REGION" \
+              --query 'Quotas[].[QuotaName,Value,Unit,Adjustable]' --output table >> "$GITHUB_STEP_SUMMARY" 2>&1; then
+              echo "Quota catalog query succeeded for $SERVICE."
+            else
+              echo "Quota catalog unavailable for $SERVICE; verify service access and quotas manually." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - name: Publish manual verification gates
+        run: |
+          {
+            echo "## Owner verification still required"
+            echo "- Confirm AWS account plan, billing state, remaining credits and expiry in the Billing console."
+            echo "- Confirm the maximum monthly out-of-pocket spend and approve the budget threshold."
+            echo "- Confirm Bedrock model invocation entitlement and cross-region inference/data-routing implications. This workflow does not invoke Bedrock."
+            echo "- Confirm Cost Explorer access and expected request volume. This workflow intentionally makes no Cost Explorer request because API calls may be billable."
+            echo "- Review service quotas and request increases only through a separately approved process."
+            echo "- This workflow is read-only. It does not create, update or delete AWS resources."
+          } >> "$GITHUB_STEP_SUMMARY"

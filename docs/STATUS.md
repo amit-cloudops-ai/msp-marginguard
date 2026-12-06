@@ -1,6 +1,36 @@
 # STATUS (update at the end of every work session)
 
-Last updated: 3 Dec 2026
+Last updated: 6 Dec 2026
+
+## Current release position
+
+- [x] Phases A–F implementation merged to `main`.
+- [x] Phase F post-merge backend/infrastructure, frontend, security and dependency-lock workflows passed on the recorded main commit.
+- [ ] Phase G AWS deployment readiness audit — in progress on `docs/phase-g-aws-deployment-readiness`; report: `docs/deployment/phase-g-aws-deployment-readiness.md`.
+- [ ] AWS resource deployment — not started; remains a separate owner-approved Phase H activity.
+- [ ] No AWS account has been accessed and no AWS resources have been created or modified by this project session.
+
+## Phase G audit findings (6 Dec 2026)
+
+- [x] Audited main commit `0b32b0cb4bdb4f38401318f295c4767f5856fd81`, deployment workflows, SAM/CloudFormation templates, Phase F runbook, ADR-0005, security matrix and Cost Explorer documentation.
+- [x] Recorded verified CI evidence and the boundary between CI validation and live AWS verification.
+- [x] G-01 implementation: Added `.github/workflows/aws-read-only-preflight.yml` for OIDC caller/account match, region opt-in, Bedrock model/profile catalog visibility and service-quota catalog checks. [ ] Execution remains blocked until the owner configures `AWS_PREFLIGHT_ROLE_ARN` and protected GitHub Environment.
+- [x] G-02: Corrected the Phase F deployment runbook order: artifact bucket → frontend infrastructure shell → API stack → frontend asset publication. The CloudFront hostname is now obtained before supplying the API's exact HTTPS AllowedOrigin.
+- [ ] G-03: Owner must verify AWS account plan, billing state, credits and maximum monthly out-of-pocket spend; the workflow only inventories quota catalogs and cannot verify billing entitlements.
+- [ ] G-04: Select and approve a Bedrock model/inference profile, exact ARN, region and data-routing implications.
+- [ ] G-05: Configure and verify protected GitHub Environments, production reviewer, main branch ruleset, OIDC provider and separate backend/frontend deployment roles.
+- [x] G-06: Reconciled stale Cost Explorer integration documentation with the merged Phase A correction-aware integration and API wiring. Live AWS behavior remains unverified.
+- [ ] G-07/G-08: Live Cognito, tenant provisioning, cross-account STS/Cost Explorer, Bedrock, S3/DynamoDB IAM, alarms, PITR restore, S3 version recovery and rollback tests remain deployment acceptance work.
+- [ ] G-09: Document controlled operator process for membership provisioning and AWS account connection rotation/offboarding; these are not self-service v1 capabilities.
+- [ ] G-10: Custom domain/DNS/ACM is optional and deferred; use CloudFront hostname for initial deployment validation.
+
+## Existing product status
+
+Phases A–F remain as recorded below. Their implementation and CI status are not reopened by Phase G. AWS account operations, live model evaluation and production deployment remain unverified.
+
+## Phase G exit gate
+
+Phase G is not complete until repository-side findings are closed, the preflight is executed and evidenced, AWS/GitHub owner-side prerequisites are verified, and the cost ceiling is approved. Phase H begins only after explicit approval to create the first AWS stack.
 
 ## Done
 - [x] Repo scaffold, project brain, architecture/requirements docs and CI workflow
@@ -189,3 +219,20 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - Live AWS policy evaluation, alarm delivery, budget subscription, backup restoration and rollback verification remain deployment/release gates.
 
 **Boundary:** Phase F source code, infrastructure templates, deployment workflows and CI are implemented and verified. The deployment workflows have not been dispatched; no AWS credentials were assumed and no AWS resources were created or modified.
+
+
+## AWS account-plan compatibility review (6 Dec 2026)
+
+- [x] Compared the repository's Lambda, API Gateway, Cognito, DynamoDB, S3, CloudFront, CloudWatch, CloudFormation, Budgets, Cost Explorer, IAM, STS, Bedrock and Service Quotas dependencies against AWS's official new-experience Free account service list.
+- [x] Confirmed these services are listed as available on that Free account plan; availability does not mean all usage is free.
+- [x] Identified the Nova Lite + Mumbai incompatibility for a new-experience account that prohibits cross-Region features: Nova Lite is not In-Region in Mumbai and the APAC profile is cross-Region.
+- [ ] Owner must identify whether the older and newer accounts use the new-experience Free plan or traditional/advanced AWS account experience.
+- [ ] Select a Bedrock model/region combination that works In-Region under the chosen account experience and verify invocation entitlement.
+
+
+## AWS Free Tier clarification and repo follow-up
+
+- [x] Distinguished legacy Free Tier (accounts created before 15 July 2025) from the new Free/Paid account-plan experience.
+- [x] Recorded that the new Free plan's core MarginGuard services are listed as available, but cross-Region features are unsupported on both new-experience Free and Paid plans.
+- [x] Recorded AWS's FAQ warning that existing/previous AWS customers may be ineligible for the new Free plan and new-customer credits.
+- [x] Addressed automated review finding: `infra/README.md` now matches the corrected artifact → frontend infrastructure shell → API → frontend asset publication order.

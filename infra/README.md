@@ -27,13 +27,18 @@ The budget template creates actual and forecasted email notifications. AWS Budge
 
 ## Safe deployment sequence
 
+The API template requires an exact HTTPS `AllowedOrigin`, which is the CloudFront hostname output by the frontend infrastructure stack. Therefore, create the frontend infrastructure shell before preparing the API change set. The frontend publishing workflow is a separate later step; it must not be run until the API and Cognito outputs exist.
+
 1. Run CI, SAM validation/build and cfn-lint.
 2. Configure GitHub OIDC trust for this repository and the protected environment subject; no long-lived AWS access keys.
-3. Create the private artifact bucket stack and execute its reviewed change set once; copy its output bucket name.
-4. Dispatch the API prepare workflow with that existing bucket to package and create a CloudFormation change set without executing it.
-5. Review the change set for replacements, deletions, IAM changes, public access and cost impact.
-6. Execute only through the separate manual workflow after the production GitHub Environment approval and typed confirmation.
-7. Deploy the frontend separately, then verify the CloudFront URL, private S3 denial, HTTPS, cache headers and Cognito/API connectivity.
-8. Deploy the budget alert only after the owner approves its USD limit and email subscriber.
+3. Prepare, inspect and execute the monthly budget-notification stack using the owner's approved USD threshold and email. Budget notifications are not a hard spending cap.
+4. Prepare, inspect and execute the private artifact bucket stack; record its output bucket name.
+5. Prepare, inspect and execute the frontend infrastructure shell from `template-frontend.yaml`; record its bucket name, CloudFront distribution ID and HTTPS domain name.
+6. Dispatch the API prepare workflow with the artifact bucket, exact CloudFront HTTPS hostname, approved Bedrock model ID and exact invocation ARN. This creates a change set but does not execute it.
+7. Review every API change-set action for replacements, deletions, IAM permissions, public access and cost impact. Execute only through the separate manual workflow after protected-environment approval and typed confirmation.
+8. Publish frontend assets with `deploy-frontend.yml` using the API URL, Cognito User Pool ID and app-client ID outputs. Verify CloudFront, private S3 denial, HTTPS, cache headers, authentication and API connectivity.
+9. Run the non-production acceptance, isolation, monitoring, backup/restore and rollback checks before promoting the same reviewed commit to staging or production.
+
+Do not run `deploy-frontend.yml` to publish assets before the API stack exists. The CloudFront distribution itself must exist earlier so its hostname can be supplied to the API stack.
 
 See `docs/deployment/phase-f-infrastructure-and-cicd.md` for the full runbook and IAM trust requirements.
