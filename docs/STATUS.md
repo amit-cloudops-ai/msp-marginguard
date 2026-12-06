@@ -228,3 +228,11 @@ A code-level security pass cannot prove deployed Cognito, S3, DynamoDB, IAM, bac
 - [x] Identified the Nova Lite + Mumbai incompatibility for a new-experience account that prohibits cross-Region features: Nova Lite is not In-Region in Mumbai and the APAC profile is cross-Region.
 - [ ] Owner must identify whether the older and newer accounts use the new-experience Free plan or traditional/advanced AWS account experience.
 - [ ] Select a Bedrock model/region combination that works In-Region under the chosen account experience and verify invocation entitlement.
+
+
+## AWS Free Tier clarification and repo follow-up
+
+- [x] Distinguished legacy Free Tier (accounts created before 15 July 2025) from the new Free/Paid account-plan experience.
+- [x] Recorded that the new Free plan's core MarginGuard services are listed as available, but cross-Region features are unsupported on both new-experience Free and Paid plans.
+- [x] Recorded AWS's FAQ warning that existing/previous AWS customers may be ineligible for the new Free plan and new-customer credits.
+- [x] Addressed automated review finding: `infra/README.md` now matches the corrected artifact → frontend infrastructure shell → API → frontend asset publication order.
