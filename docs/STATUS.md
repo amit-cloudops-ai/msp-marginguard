@@ -14,9 +14,9 @@ Last updated: 6 Dec 2026
 
 - [x] Audited main commit `0b32b0cb4bdb4f38401318f295c4767f5856fd81`, deployment workflows, SAM/CloudFormation templates, Phase F runbook, ADR-0005, security matrix and Cost Explorer documentation.
 - [x] Recorded verified CI evidence and the boundary between CI validation and live AWS verification.
-- [ ] G-01: Add and execute a read-only AWS preflight for account identity, target-region capabilities/quotas and Bedrock model access.
+- [x] G-01 implementation: Added `.github/workflows/aws-read-only-preflight.yml` for OIDC caller/account match, region opt-in, Bedrock model/profile catalog visibility and service-quota catalog checks. [ ] Execution remains blocked until the owner configures `AWS_PREFLIGHT_ROLE_ARN` and protected GitHub Environment.
 - [x] G-02: Corrected the Phase F deployment runbook order: artifact bucket → frontend infrastructure shell → API stack → frontend asset publication. The CloudFront hostname is now obtained before supplying the API's exact HTTPS AllowedOrigin.
-- [ ] G-03: Owner must verify AWS account plan, billing state, credits, service quotas and maximum monthly out-of-pocket spend.
+- [ ] G-03: Owner must verify AWS account plan, billing state, credits and maximum monthly out-of-pocket spend; the workflow only inventories quota catalogs and cannot verify billing entitlements.
 - [ ] G-04: Select and approve a Bedrock model/inference profile, exact ARN, region and data-routing implications.
 - [ ] G-05: Configure and verify protected GitHub Environments, production reviewer, main branch ruleset, OIDC provider and separate backend/frontend deployment roles.
 - [x] G-06: Reconciled stale Cost Explorer integration documentation with the merged Phase A correction-aware integration and API wiring. Live AWS behavior remains unverified.
